@@ -78,4 +78,58 @@ def scan(text: str) -> tuple[int, int, int, int]:
     return max_depth, nodes, widest, leaves
 
 
-__all__ = ["scan"]
+def deepest_path_values(text: str) -> list[str]:
+    """The texts of the containers along the deepest path of the JSON
+    value `text` denotes, each a JSON document of its own: the innermost
+    first, then the one half the nesting down, a quarter, and so on to
+    the one a single level below the outermost. The outermost container
+    is not among them, and a document with no container below its
+    outermost gives none."""
+    starts: list[int] = []
+    ends: list[int] = []
+    parents: list[int] = []
+    levels: list[int] = []
+    stack: list[int] = []
+    deepest = -1
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c in "[{":
+            parents.append(stack[-1] if stack else -1)
+            starts.append(i)
+            ends.append(n)
+            levels.append(len(stack) + 1)
+            stack.append(len(starts) - 1)
+            if deepest < 0 or levels[-1] > levels[deepest]:
+                deepest = len(starts) - 1
+        elif c in "]}" and stack:
+            ends[stack.pop()] = i + 1
+        i += 1
+    if deepest < 0:
+        return []
+    chain = [deepest]
+    while parents[chain[-1]] >= 0:
+        chain.append(parents[chain[-1]])
+    chain.reverse()
+    depth = len(chain)
+    picks = [depth - 1]
+    cut = depth // 2
+    while cut >= 1:
+        picks.append(cut)
+        cut //= 2
+    out: list[str] = []
+    for at in picks:
+        if 1 <= at < depth:
+            piece = text[starts[chain[at]]:ends[chain[at]]]
+            if piece not in out:
+                out.append(piece)
+    return out
+
+
+__all__ = ["deepest_path_values", "scan"]

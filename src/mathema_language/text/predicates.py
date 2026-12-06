@@ -19,7 +19,7 @@ import shlex
 import string
 import sys
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from .._surface import HazardValue
 from ._kit import TextLanguage
@@ -254,8 +254,29 @@ IDENTIFIER = TextLanguage(
 #: fails
 _PAST = sys.getrecursionlimit() + 50
 
+class _JsonLanguage(TextLanguage):
+    """A language of JSON documents whose shrinking offers the
+    containers along a document's deepest path before the kit's
+    character deletions, so a deeply nested witness loses its nesting
+    in a few steps."""
+
+    def shrink(self, value: object) -> Iterator[str]:
+        from .json_structure import deepest_path_values
+
+        seen = {value}
+        if isinstance(value, str):
+            for s in deepest_path_values(value):
+                if s not in seen and self.contains(s):
+                    seen.add(s)
+                    yield s
+        for s in super().shrink(value):
+            if s not in seen:
+                seen.add(s)
+                yield s
+
+
 #: what `json.loads` accepts
-JSON = TextLanguage(
+JSON = _JsonLanguage(
     "json", level="predicate", accepts=_is_json, generate=_generate_json,
     pool=string.printable, outside_pool="{'",
     extra_hazards=(HazardValue("text", "[]", "the empty array"),
