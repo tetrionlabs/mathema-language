@@ -9,8 +9,11 @@ RecursionError) is measured all the same. The text is assumed to be
 JSON; membership in `L[json]` is decided separately."""
 from __future__ import annotations
 
-_LITERAL_START = set("-0123456789tfn")
-_LITERAL_BODY = set("0123456789+-.eEtruefalsn")
+#: the first character of a number or a bare literal: `true`, `false`,
+#: `null`, and the `NaN`, `Infinity` and `-Infinity` that `json.loads`
+#: also reads
+_LITERAL_START = set("-0123456789tfnNI")
+_LITERAL_BODY = set("0123456789+-.eEtruefalsnNIiy")
 
 
 def scan(text: str) -> tuple[int, int, int, int]:
