@@ -258,7 +258,8 @@ _PAST = sys.getrecursionlimit() + 50
 JSON = TextLanguage(
     "json", level="predicate", accepts=_is_json, generate=_generate_json,
     pool=string.printable, outside_pool="{'",
-    extra_hazards=(HazardValue("text", "1e309", "a number past the largest double, which loads as inf"),
+    extra_hazards=(HazardValue("text", "[]", "the empty array"),
+                   HazardValue("text", "1e309", "a number past the largest double, which loads as inf"),
                    HazardValue("text", "NaN", "the non-standard NaN literal loads accepts"),
                    HazardValue("text", "\"\\ud800\"", "an escaped lone surrogate"),
                    HazardValue("text", "[" * 50 + "]" * 50, "fifty nested arrays"),
