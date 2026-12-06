@@ -262,6 +262,10 @@ JSON = TextLanguage(
                    HazardValue("text", "1e309", "a number past the largest double, which loads as inf"),
                    HazardValue("text", "NaN", "the non-standard NaN literal loads accepts"),
                    HazardValue("text", "\"\\ud800\"", "an escaped lone surrogate"),
+                   HazardValue("text", '{\n  "a": [\n    0,\n    1\n  ]\n}\n',
+                               "a document written across lines and ending with a newline, "
+                               "as json.dumps with an indent saves it"),
+                   HazardValue("text", "[\r\n0\r\n]", "a document across lines ending in CRLF"),
                    HazardValue("text", "[" * 50 + "]" * 50, "fifty nested arrays"),
                    HazardValue("length", "[" * _PAST + "]" * _PAST,
                                f"arrays nested {_PAST} deep, past the recursion limit, which "
