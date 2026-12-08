@@ -9,8 +9,9 @@ are read into the neutral model, and members are dicts validated by
 (`#`, `#/$defs/<name>`, `#/definitions/<name>`) reads as a reference to
 that definition, so a schema may refer to itself; any other `$ref` is
 refused at adaptation. A schema that declares a `$schema` other than
-draft 2020-12, at its root or inside, is refused by name, since
-membership is the draft 2020-12 validator's."""
+draft 2020-12, at its root or inside, is refused by name, and so is
+one the 2020-12 metaschema rejects, since membership is the draft
+2020-12 validator's."""
 from __future__ import annotations
 
 import contextvars
@@ -219,6 +220,14 @@ def adapt(obj: Any) -> Any:
             "decided by the draft 2020-12 validator, and another dialect gives some keywords "
             "another meaning (draft 4 has no const and a boolean exclusiveMinimum). Write the "
             "schema in draft 2020-12, or drop $schema if it already reads that way")
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import SchemaError
+    try:
+        Draft202012Validator.check_schema(obj)
+    except SchemaError as e:
+        at = "/".join(str(p) for p in e.absolute_path) or "the root"
+        raise ValueError(f"the JSON Schema is not a valid draft 2020-12 schema at {at}: "
+                         f"{e.message}") from None
     if is_array:
         return ListLanguage(obj)
     return RowLanguage(schema_of(obj), JsonSchemaEcosystem(obj))
