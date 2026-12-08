@@ -60,6 +60,13 @@ CLAIMS = [
     (predicates._is_base64, "for s in L[unicode], is_language_defined(s)", "holds", None),
     (predicates._is_hex, "for s in L[unicode], is_language_defined(s)", "holds", None),
     (predicates._is_shell_safe, "for s in L[unicode], is_language_defined(s)", "holds", None),
+    # JSON Lines: membership agrees with its own language, and the line splitter
+    (predicates._is_jsonl, "for s in L[jsonl], f(s) == True", "holds", None),
+    (predicates._is_jsonl, "for s in L[unicode], is_language_defined(s)", "holds", None),
+    (predicates._is_jsonl, "for s in L[json, depth <= 6], f(s) == True", "falsified", None),
+    (predicates.jsonl_lines, "for s in L[unicode], is_language_defined(s)", "holds", None),
+    (predicates.jsonl_lines, "for s in L[jsonl, lines <= 20], len(f(s)) <= 20", "holds", None),
+    (predicates.jsonl_lines, "for s in L[jsonl, lines in [1, 20]], len(f(s)) >= 1", "holds", None),
 ]
 
 

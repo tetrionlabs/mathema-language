@@ -108,6 +108,8 @@ LEXICON: dict[str, str] = {
     "structure_width_one_past": "for t in L[mathema_language.lexicon.Branch, depth <= 5, width <= 4], f(t) <= 3",
     "structure_nodes_bound": "for t in L[mathema_language.lexicon.Branch, nodes <= 50], f(t) <= 50",
     "structure_json_depth": "for s in L[json, depth <= 6], f(f(s)) == f(s)",
+    "language_jsonl_reading": "for s in L[jsonl], is_language_defined(s)",
+    "language_jsonl_records": "for s in L[jsonl, lines <= 1000], f(s) <= 1000",
     # every language, adaptor and family the package registers
     "language_printable_output": 'for s in L[unicode], f(s) in L[printable]',
     "language_alpha_closure": 'for s in L[alpha] \\ {""}, f(s) in L[alpha]',
@@ -162,6 +164,8 @@ LEXICON: dict[str, str] = {
         'for event in L[mathema_language._lexicon_models.webhooks.CHARGE_EVENT], f(event) >= 30',
     "adaptor_jsonschema_falsified":
         'for event in L[mathema_language._lexicon_models.webhooks.CHARGE_EVENT], f(event) in {"billing", "alerts"}',
+    "adaptor_jsonschema_array":
+        'for lines in L[mathema_language._lexicon_models.webhooks.ORDER_LINES], f(lines) >= 1',
     "adaptor_typeddict_proven":
         'for hit in L[mathema_language._lexicon_models.search.SearchHit], f(hit) >= 0',
     "adaptor_typeddict_falsified":
@@ -360,6 +364,24 @@ def canonical_json(s: str) -> str:
     return json.dumps(json.loads(s), sort_keys=True)
 
 
+def read_jsonl(s: str) -> list[Any]:
+    """The records of a JSON Lines document, its lines split at the
+    newline alone."""
+    if s == "":
+        return []
+    return [json.loads(line) for line in s.removesuffix("\n").split("\n")]
+
+
+def count_jsonl(s: str) -> int:
+    """How many records a JSON Lines document holds."""
+    return len(read_jsonl(s))
+
+
+def units_in(lines: list[dict[str, Any]]) -> int:
+    """The units an order's lines hold."""
+    return sum(line["qty"] for line in lines)
+
+
 def log_line(s: str) -> str:
     """A message made safe to write to a log file."""
     return "".join(c for c in s if c.isprintable())
@@ -537,8 +559,8 @@ SECTIONS: dict[str, tuple[str, ...]] = {
                   "structure_width_bound", "structure_width_one_past",
                   "structure_nodes_bound", "structure_json_depth"),
     "languages": ("language_printable_output", "language_alpha_closure", "language_unicode_alpha_closure",
-                  "language_unicode_alnum_length", "language_identifier_closure", "language_uuid_idempotent", "language_uuid_spelling", "language_iso_date_idempotent", "language_iso_datetime_idempotent", "language_ipv4_closure", "language_ipv6_closure", "language_base64_round_trip", "language_hex_spelling", "language_shell_safe_argument", "language_shell_unsafe_argument", "language_control_header_injection", "language_invisible_blank", "language_combining_stripped", "language_surrogate_encoding", "language_compatibility_key", "language_astral_utf16"),
-    "adaptors": ("adaptor_text_annotation", "adaptor_pydantic_proven", "adaptor_pydantic_falsified", "adaptor_sqlalchemy_proven", "adaptor_sqlalchemy_falsified", "adaptor_django_proven", "adaptor_django_falsified", "adaptor_jsonschema_proven", "adaptor_jsonschema_falsified", "adaptor_typeddict_proven", "adaptor_typeddict_falsified", "adaptor_spark_proven", "adaptor_spark_falsified", "adaptor_argparse_proven", "adaptor_argparse_bounded", "adaptor_argparse_falsified", "adaptor_openapi_bounded"),
+                  "language_unicode_alnum_length", "language_identifier_closure", "language_uuid_idempotent", "language_uuid_spelling", "language_iso_date_idempotent", "language_iso_datetime_idempotent", "language_ipv4_closure", "language_ipv6_closure", "language_base64_round_trip", "language_hex_spelling", "language_shell_safe_argument", "language_shell_unsafe_argument", "language_control_header_injection", "language_invisible_blank", "language_combining_stripped", "language_surrogate_encoding", "language_compatibility_key", "language_astral_utf16", "language_jsonl_reading", "language_jsonl_records"),
+    "adaptors": ("adaptor_text_annotation", "adaptor_pydantic_proven", "adaptor_pydantic_falsified", "adaptor_sqlalchemy_proven", "adaptor_sqlalchemy_falsified", "adaptor_django_proven", "adaptor_django_falsified", "adaptor_jsonschema_proven", "adaptor_jsonschema_falsified", "adaptor_jsonschema_array", "adaptor_typeddict_proven", "adaptor_typeddict_falsified", "adaptor_spark_proven", "adaptor_spark_falsified", "adaptor_argparse_proven", "adaptor_argparse_bounded", "adaptor_argparse_falsified", "adaptor_openapi_bounded"),
     "vocabulary": ("vocabulary_tree_depth",),
     "words": ("language_lower_slug", "language_upper_slug", "language_matches_slug",
               "language_contains_escape", "language_starts_with_collapse",
@@ -586,6 +608,9 @@ TAGS: dict[str, tuple[str, ...]] = {
     "structure_width_one_past": ("one child too many", "widest node"),
     "structure_nodes_bound": ("node count", "tree size bound"),
     "structure_json_depth": ("nested json", "canonical json", "sort keys"),
+    "language_jsonl_reading": ("jsonl", "json lines", "ndjson", "log file"),
+    "language_jsonl_records": ("jsonl records", "line count", "ndjson"),
+    "adaptor_jsonschema_array": ("json array", "array schema", "list of records"),
     "language_printable_output": ('printable', 'log line'),
     "language_alpha_closure": ('letters', 'capitalise'),
     "language_unicode_alpha_closure": ('any script', 'capitalise'),
@@ -675,6 +700,9 @@ EXAMPLE_FUNCTIONS: dict[str, tuple[object, list[str]]] = {
                                   "vocabulary_tree_depth"]),
     "widest": (widest, ["structure_width_bound", "structure_width_one_past"]),
     "canonical_json": (canonical_json, ["structure_json_depth"]),
+    "read_jsonl": (read_jsonl, ["language_jsonl_reading"]),
+    "count_jsonl": (count_jsonl, ["language_jsonl_records"]),
+    "units_in": (units_in, ["adaptor_jsonschema_array"]),
     "read_yaml_1_1": (read_yaml_1_1, ["language_yaml_reading"]),
     "toml_as_json": (toml_as_json, ["language_toml_json"]),
     "normalise_path": (normalise_path, ["language_path_normalise"]),
@@ -711,6 +739,6 @@ EXAMPLE_FUNCTIONS: dict[str, tuple[object, list[str]]] = {
 }
 
 __all__ = ["EXAMPLE_FUNCTIONS", "LEXICON", "SECTIONS", "TAGS", "Address", "Branch", "Line",
-           "Order", "OrderLine", "accent", "ascii_only", "canonical_json", "collapse_spaces", "digits_to_int", "escape_angle", "escape_html", "first", "has_zip", "largest_qty",
+           "Order", "OrderLine", "accent", "ascii_only", "canonical_json", "collapse_spaces", "count_jsonl", "read_jsonl", "units_in", "digits_to_int", "escape_angle", "escape_html", "first", "has_zip", "largest_qty",
            "headline", "is_slug", "line_total", "line_width", "loads", "render_count",
            "slugify", "tree_height", "tree_size", "tree_twice", "unescape_angle", "widest", "zip_width"]

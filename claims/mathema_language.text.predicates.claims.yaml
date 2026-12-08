@@ -53,6 +53,20 @@ mathema_language.text.predicates._is_json:
       statement: "for s in L[json], f(s) == True"
     - name: defined_on_any_text
       statement: "for s in L[unicode], is_language_defined(s)"
+mathema_language.text.predicates._is_jsonl:
+  claims:
+    - name: accepts_its_members
+      statement: "for s in L[jsonl], f(s) == True"
+    - name: defined_on_any_text
+      statement: "for s in L[unicode], is_language_defined(s)"
+mathema_language.text.predicates.jsonl_lines:
+  claims:
+    - name: defined_on_any_text
+      statement: "for s in L[unicode], is_language_defined(s)"
+    - name: counts_within_the_lines_bound
+      statement: "for s in L[jsonl, lines <= 20], len(f(s)) <= 20"
+    - name: a_record_gives_a_line
+      statement: "for s in L[jsonl, lines in [1, 20]], len(f(s)) >= 1"
 mathema_language.text.predicates._is_shell_safe:
   claims:
     - name: defined_on_any_text

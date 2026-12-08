@@ -184,6 +184,16 @@
   "unicode": "∀ s ∈ L[json, depth <= 6], f(f(s)) = f(s)",
   "ascii": "for s in L[json, depth <= 6], f(f(s)) = f(s)"
  },
+ "language_jsonl_reading": {
+  "input": "for s in L[jsonl], is_language_defined(s)",
+  "unicode": "∀ s ∈ L[jsonl], s is language defined",
+  "ascii": "for s in L[jsonl], is_language_defined(s)"
+ },
+ "language_jsonl_records": {
+  "input": "for s in L[jsonl, lines <= 1000], f(s) <= 1000",
+  "unicode": "∀ s ∈ L[jsonl, lines <= 1000], f(s) ≤ 1000",
+  "ascii": "for s in L[jsonl, lines <= 1000], f(s) <= 1000"
+ },
  "language_printable_output": {
   "input": "for s in L[unicode], f(s) in L[printable]",
   "unicode": "∀ s ∈ L[unicode], f(s) ∈ L[printable]",
@@ -388,6 +398,11 @@
   "input": "for event in L[mathema_language._lexicon_models.webhooks.CHARGE_EVENT], f(event) in {\"billing\", \"alerts\"}",
   "unicode": "∀ event ∈ L[mathema_language._lexicon_models.webhooks.CHARGE_EVENT], f(event) ∈ {\"billing\", \"alerts\"}",
   "ascii": "for event in L[mathema_language._lexicon_models.webhooks.CHARGE_EVENT], f(event) in {\"billing\", \"alerts\"}"
+ },
+ "adaptor_jsonschema_array": {
+  "input": "for lines in L[mathema_language._lexicon_models.webhooks.ORDER_LINES], f(lines) >= 1",
+  "unicode": "∀ lines ∈ L[mathema_language._lexicon_models.webhooks.ORDER_LINES], f(lines) ≥ 1",
+  "ascii": "for lines in L[mathema_language._lexicon_models.webhooks.ORDER_LINES], f(lines) >= 1"
  },
  "adaptor_typeddict_proven": {
   "input": "for hit in L[mathema_language._lexicon_models.search.SearchHit], f(hit) >= 0",
