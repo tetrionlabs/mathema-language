@@ -50,3 +50,21 @@ def dearest(xs: list) -> float:
 def identity(xs: list) -> list:
     """The basket as given."""
     return xs
+
+
+#: a stock-keeping unit: three capitals, a hyphen, digits
+SKU = {"type": "string", "pattern": "^[A-Z]{3}-[0-9]+$"}
+
+#: any code of capitals, hyphens and digits
+CODE = {"type": "string", "pattern": "^[A-Z0-9-]+$"}
+
+#: a short code, by length alone
+SHORT = {"type": "string", "maxLength": 8}
+
+#: a SKU of at most eight characters
+SHORT_SKU = {"type": "string", "pattern": "^[A-Z]{3}-[0-9]+$", "maxLength": 8}
+
+
+def sku_number(code: str) -> int:
+    """The number after a SKU's hyphen."""
+    return int(code.split("-")[1])
