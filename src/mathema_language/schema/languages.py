@@ -79,6 +79,35 @@ def _field_bound(f: Field) -> Any:
     return None
 
 
+def _finite_sequences(t: Any, c: Any, limit: int) -> list[list[Any]] | None:
+    """Intent:
+        Every value of a list field whose items are finite, as lists:
+        each sequence of items, in order and with repeats, from the
+        shortest length the field allows to its largest. None when the
+        field states no largest length, its items are not bools,
+        categoricals or enumerations, or there are more than `limit`.
+    """
+    item = t.item
+    if item is None or c.max_len is None:
+        return None
+    within = t.item_constraints
+    if within is not None and within.enum is not None:
+        items = list(within.enum)
+    elif item.base == "bool":
+        items = [False, True]
+    elif item.base == "categorical" and item.levels is not None:
+        items = list(item.levels)
+    else:
+        return None
+    if t.nullable_items:
+        items.append(None)
+    lengths = range(c.min_len or 0, c.max_len + 1)
+    if sum(len(items) ** n for n in lengths) > limit:
+        return None
+    import itertools
+    return [list(s) for n in lengths for s in itertools.product(items, repeat=n)]
+
+
 def _within_budget(method: Any) -> Any:
     """Intent:
         Wraps a method that draws nested values so it runs under the language's draw budget, and
@@ -216,7 +245,9 @@ class RowLanguage:
 
     def members(self, limit: int) -> tuple[Any, ...] | None:
         """Every member when the schema is finite and small: fields
-        that are bools, categoricals or enumerations only."""
+        that are bools, categoricals or enumerations, and lists of
+        those with a largest length, which take every sequence of
+        items from the shortest length allowed to the largest."""
         options: list[list[Any]] = []
         for f in self.schema.fields:
             t, c = f.type, f.constraints
@@ -226,6 +257,11 @@ class RowLanguage:
                 values = [False, True]
             elif t.base == "categorical" and t.levels is not None:
                 values = list(t.levels)
+            elif t.base == "list":
+                found = _finite_sequences(t, c, limit)
+                if found is None:
+                    return None
+                values = found
             else:
                 return None
             if f.nullable:
