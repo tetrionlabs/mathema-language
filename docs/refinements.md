@@ -17,9 +17,10 @@ as the value outside the language.
 | Key | Measures | Applies to |
 |---|---|---|
 | `len` | code points, the way `len` counts | text languages |
-| `depth` | nesting: records along the deepest path, or containers for `L[json]` | record trees, `L[json]` |
-| `nodes` | records in all, or every value and container for `L[json]` | record trees, `L[json]` |
-| `width` | the most records, items or keys one level holds | record trees, `L[json]` |
+| `depth` | nesting: records along the deepest path, or containers for `L[json]` | record trees, `L[json]`, the largest line of `L[jsonl]` |
+| `nodes` | records in all, or every value and container for `L[json]` | record trees, `L[json]`, the largest line of `L[jsonl]` |
+| `width` | the most records, items or keys one level holds | record trees, `L[json]`, the largest line of `L[jsonl]` |
+| `lines` (:draft) | the records of a JSON Lines document | `L[jsonl]` |
 
 ## Length
 

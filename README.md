@@ -160,6 +160,7 @@ and bounding the depth the service accepts makes the claim hold.
 | `unicode_alpha`, `unicode_alnum` | is letters, or letters and digits, in any script | `str.isalpha`, `str.isalnum` |
 | `identifier` | is a Python identifier | `str.isidentifier` |
 | `json` | Python's JSON parser accepts | `json.loads` |
+| `jsonl` (:draft) | is JSON Lines: lines split at `\n`, each one JSON value | `json.loads` per line |
 | `uuid` | `uuid.UUID` reads, in any of its spellings | `uuid.UUID` |
 | `iso_date`, `iso_datetime` | `fromisoformat` reads | `fromisoformat` |
 | `ipv4`, `ipv6` | is an address | `ipaddress` |
@@ -299,7 +300,7 @@ own validator, that validator decides membership.
 | pydantic | a `BaseModel` subclass, with `Field` bounds and constraints | `model_validate` |
 | SQLAlchemy | a mapped class or a `Table`, with types, `nullable` and CHECK constraints | the database's own constraints, in an in-memory SQLite |
 | Django | a `Model` subclass, with field types, options and validators | `full_clean` |
-| JSON Schema | a schema as a dict, local `$ref` included | the `jsonschema` validator |
+| JSON Schema | a schema as a dict, local `$ref` included; an array schema as a language of lists | the `jsonschema` validator |
 | Spark | a `StructType`, or the JSON Spark writes for one, read without importing pyspark | the package's checker |
 | argparse | an `ArgumentParser`, or a function building one: the namespaces `parse_args` returns, one shape per subcommand | the package's checker |
 | dataclass | a dataclass, with `Annotated` bounds | the package's checker |
