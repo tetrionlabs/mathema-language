@@ -8,7 +8,11 @@
 <!-- shop: webhooks -->
 
 The JSON Schema adaptor reads a dict with `"type": "object"` and a
-`"properties"` mapping, and its members are dicts. Membership is the
+`"properties"` mapping, and its members are dicts. It reads a dict with
+`"type": "array"` as a language of lists, whose items are the language of
+its `items` schema, bounded by `minItems`, `maxItems` and `uniqueItems`;
+any other keyword at the top of an array is refused by name
+([JSON arrays](json.md#arrays)). Membership is the
 `jsonschema` package's validator for the schema's own draft, and the
 explanation path is the validator's `absolute_path`, so a nested field
 reads `.ship.city`. Deciding whether a dict is a schema needs no

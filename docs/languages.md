@@ -56,6 +56,7 @@ Python.
 |---|---|---|---|
 | `L[identifier]` | Python identifiers | `str.isidentifier` | [Formats](formats.md) |
 | `L[json]` | what `json.loads` accepts, the bare `NaN` included | `json.loads` | [JSON](json.md) |
+| `L[jsonl]` (:draft) | JSON Lines: lines split at `\n` alone, each one value `json.loads` reads; the empty document is a member, a blank line is not; `lines` (:draft) counts records | `json.loads` per line | [JSON](json.md#json-lines) |
 | `L[yaml]` | one YAML document, read as YAML 1.2 | ruamel.yaml's safe loader (the `[yaml]` extra) | [YAML](yaml.md) |
 | `L[toml]` | one TOML 1.0 document | `tomllib` (`tomli` before Python 3.11, the `[toml]` extra) | [TOML](toml.md) |
 | `L[path]` | non-empty path text without a NUL; `L[path, within ("/root")]` confines it to a root | a regular expression, read in full | [Paths](path.md) |
