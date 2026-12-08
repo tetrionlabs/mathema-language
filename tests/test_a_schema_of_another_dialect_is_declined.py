@@ -73,3 +73,12 @@ def test_a_claim_over_a_draft_4_schema_does_not_hold():
     from mathema.conjecture import check_conjectures, claim
     (found,) = check_conjectures(take_x, [claim(f"for row in L[{__name__}.OLD], f(row) <= 4")])
     assert found.verdict not in ("holds", "proven"), (found.verdict, found.note)
+
+
+def test_a_draft_4_boolean_bound_with_no_dialect_named_is_declined():
+    """`exclusiveMinimum: true` is draft 4's spelling; under 2020-12 the
+    keyword takes a number, so the schema is not a 2020-12 schema."""
+    schema = {"type": "object", "properties": {
+        "x": {"type": "integer", "minimum": 0, "exclusiveMinimum": True}}}
+    with pytest.raises(ValueError, match="exclusiveMinimum|not a valid"):
+        adapt(schema)
