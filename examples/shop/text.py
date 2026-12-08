@@ -40,7 +40,16 @@ def render_comment(body: str) -> str:
 
 def normalise_config(text: str) -> str:
     """A JSON config file with its keys sorted, as the repo stores it."""
-    return json.dumps(json.loads(text), sort_keys=True, indent=2)
+    return json.dumps(_sorted(json.loads(text)), indent=2)
+
+
+def _sorted(value):
+    """The value with every object's keys in sorted order, at every level."""
+    if isinstance(value, dict):
+        return {key: _sorted(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [_sorted(item) for item in value]
+    return value
 
 
 def short_title(title: Annotated[str, MaxLen(60)]) -> str:
