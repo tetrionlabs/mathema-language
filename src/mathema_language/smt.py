@@ -1047,6 +1047,9 @@ def untranslated(language: Any, shape: list[str] | None = None) -> str | None:
             if why:
                 return why
         return None
+    if getattr(language, "kind", None) == "sequence":
+        return (f"L[{language.name}] is a list language: the encoding reads records, and an "
+                "inclusion between list languages is decided item by item")
     ecosystem = getattr(language, "ecosystem", None)
     schema = getattr(language, "schema", None)
     if language is None or ecosystem is None or schema is None:
@@ -1858,6 +1861,159 @@ def _solve_text(wanted: Any, inside: list[bool], timeout_ms: int) -> tuple[str, 
     if answer == z3.sat:
         return "sat", _text_of(solver.model(), x)
     return "unknown", solver.reason_unknown()
+
+
+def _item_languages(older: Any, newer: Any) -> tuple[Any, Any] | str:
+    """Intent:
+        The record languages whose inclusion is the inclusion of the items of two list
+        languages, or the reason there are none: the item record languages themselves when
+        both sides' items are records, else each item schema wrapped as the one required
+        field `item` of a closed record.
+    """
+    from .schema.adaptors.jsonschema import adapt as adapt_schema
+    from .schema.lists import _RecordItems, _target
+
+    kinds = {isinstance(x.items, _RecordItems) for x in (older, newer)}
+    if kinds == {True}:
+        return older.items.language, newer.items.language
+    if len(kinds) == 2:
+        return ("the items are records on one side only, and a record beside a value of "
+                "another kind is not compared")
+
+    def wrapped(language: Any) -> Any:
+        schema = language.document
+        items = schema.get("items")
+        target = {} if items is None else _target(items, schema, language.name)
+        document = {"type": "object", "properties": {"item": target}, "required": ["item"],
+                    "additionalProperties": False}
+        for key in ("$defs", "definitions"):
+            if key in schema:
+                document[key] = schema[key]
+        return adapt_schema(document)
+    return wrapped(older), wrapped(newer)
+
+
+def _item_witness(found: Any, older: Any) -> Any:
+    """Intent:
+        The item an item inclusion's witness stands for: the record itself for record
+        items, the `item` field of the wrapping record otherwise.
+    """
+    from .schema.lists import _RecordItems
+    if isinstance(older.items, _RecordItems):
+        return found
+    return found.get("item") if isinstance(found, dict) else None
+
+
+def _list_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
+    """Intent:
+        Decides whether every list the list language `older` admits, `newer` admits:
+        `proven`, `falsified` with a list both languages' validation confirms `older` admits
+        and `newer` refuses, or `unknown` with the reason.
+
+    Notes:
+        With lengths `[a, b]` on `older` and `[c, d]` on `newer` (an upper bound None when
+        unstated), the inclusion holds exactly when the empty list, if `older` allows it,
+        is in `newer`, and, if `older` allows a list of one item or more, its items are
+        among `newer`'s and every length from `max(a, 1)` to `b` lies in `[c, d]`, or
+        `older`'s items are empty. Item inclusion is `_schema_inclusion` over the item
+        records. `uniqueItems` makes membership depend on how many distinct items there
+        are, which this does not count, so either side stating it leaves the inclusion
+        unknown.
+    """
+    from .schema.lists import ListLanguage
+
+    for language in (older, newer):
+        if not isinstance(language, ListLanguage):
+            return _InclusionResult("unknown", f"{getattr(language, 'name', language)!r} is "
+                                    "not a list language, and a list language is compared "
+                                    "only with another")
+        if language.unique:
+            return _InclusionResult("unknown", f"L[{language.name}] states uniqueItems, so a "
+                                    "list's membership depends on how many distinct items "
+                                    "its item language holds, which is not counted")
+
+    def confirmed(value: Any) -> bool:
+        return value is not None and older.contains(value) and not newer.contains(value)
+
+    def falsified(value: Any, why: str) -> _InclusionResult:
+        return _InclusionResult("falsified", f"{why}; L[{older.name}] admits it and "
+                                f"L[{newer.name}] refuses it", value)
+
+    a, b = older.min_items, older.max_items
+    c, d = newer.min_items, newer.max_items
+    if a == 0 and confirmed([]):
+        return falsified([], "the empty list")
+    if b is not None and (b == 0 or b < a):
+        if a > 0 or newer.contains([]):
+            return _InclusionResult("proven", f"every list L[{older.name}] admits is empty, "
+                                    f"and L[{newer.name}] admits the empty list"
+                                    if a == 0 else f"L[{older.name}] admits no list")
+        return _InclusionResult("unknown", "the empty list was not confirmed either way")
+    first = max(a, 1)
+    lengths_nest = first >= c and (d is None or (b is not None and b <= d))
+    pair = _item_languages(older, newer)
+    if isinstance(pair, str):
+        items = _InclusionResult("unknown", pair)
+    else:
+        items = _schema_inclusion(pair[0], pair[1], timeout_ms=timeout_ms)
+    if items.verdict == "falsified":
+        item = _item_witness(items.witness, older)
+        value = [copy_value(item) for _ in range(first)]
+        if confirmed(value):
+            return falsified(value, f"{first} of the item {item!r}, which the items of "
+                             f"L[{older.name}] admit and those of L[{newer.name}] refuse")
+        return _InclusionResult("unknown", f"the item witness {item!r} was not confirmed in "
+                                f"a list of {first}")
+    if not lengths_nest:
+        member = _a_list_item(older, first)
+        if member is None:
+            return _InclusionResult("unknown", f"L[{older.name}] allows lengths L[{newer.name}] "
+                                    "does not, and no item was found to build such a list")
+        for n in (first, c - 1, *(() if d is None else (d + 1,)), *(() if b is None else (b,))):
+            if n < first or (b is not None and n > b) or (c <= n and (d is None or n <= d)):
+                continue
+            value = [copy_value(member) for _ in range(n)]
+            if confirmed(value):
+                return falsified(value, f"a list of {n} items")
+        if d is not None and b is None:
+            n = max(first, d + 1)
+            value = [copy_value(member) for _ in range(n)]
+            if confirmed(value):
+                return falsified(value, f"a list of {n} items")
+        return _InclusionResult("unknown", f"L[{older.name}] allows lengths L[{newer.name}] "
+                                "does not, and no such list was confirmed")
+    if items.verdict == "proven":
+        return _InclusionResult("proven", f"every list L[{older.name}] admits, L[{newer.name}] "
+                                f"admits: its lengths lie in [{c}, {'inf' if d is None else d}] "
+                                f"and {items.reason}")
+    return _InclusionResult("unknown", f"the items: {items.reason}")
+
+
+def copy_value(value: Any) -> Any:
+    """Intent:
+        A deep copy of `value`, so the items of a built list are separate objects.
+    """
+    import copy
+    return copy.deepcopy(value)
+
+
+def _a_list_item(language: Any, length: int) -> Any:
+    """Intent:
+        One item that a list of `length` copies of it is a member of `language`, from the
+        language's simplest item or its first draws, or None when none is found.
+    """
+    import random
+    rng = random.Random(0)
+    candidates = [language.items.simplest()]
+    for _ in range(20):
+        try:
+            candidates.append(language.items.draw(rng))
+        except Exception:
+            break
+    for item in candidates:
+        if item is not None and language.contains([copy_value(item) for _ in range(length)]):
+            return item
+    return None
 
 
 def _text_inclusion(a: Any, b: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
