@@ -12,7 +12,20 @@ The JSON Schema adaptor reads a dict with `"type": "object"` and a
 `"type": "array"` as a language of lists, whose items are the language of
 its `items` schema, bounded by `minItems`, `maxItems` and `uniqueItems`;
 any other keyword at the top of an array is refused by name
-([JSON arrays](json.md#arrays)). Membership is the
+([JSON arrays](json.md#arrays)).
+
+A dict with `"type": "string"` reads as a text language: the strings
+the validator accepts, `pattern` found by `re.search` as the validator
+looks for it, and `minLength` and `maxLength` counted in code points. It
+states its regular-language term, so `L[pkg.SKU] subset L[pkg.CODE]`
+between two string schemas, or between one and another text language,
+is decided. A string schema with any other keyword (`format`, `enum`,
+`const`, `not`) is refused by name.
+
+A schema is read as draft 2020-12, the dialect of the validator that
+decides membership. One that declares any other `$schema`, at its root
+or inside, is refused by name, and so is one the 2020-12 metaschema
+rejects, such as draft 4's boolean `exclusiveMinimum`. Membership is the
 `jsonschema` package's validator for the schema's own draft, and the
 explanation path is the validator's `absolute_path`, so a nested field
 reads `.ship.city`. Deciding whether a dict is a schema needs no

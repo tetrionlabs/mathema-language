@@ -12,6 +12,11 @@ release onward.
   empty document is a member and a blank line is not. The probe tries a raw U+2028, U+2029 or
   U+0085 inside a string first. `lines` (:draft) bounds the number of records, and `depth`,
   `nodes` and `width` bound the largest line.
+- A JSON Schema whose top level is a string reads as a text language with its regular-language
+  term, so `subset` between two string schemas is decided.
+- A JSON Schema that declares a dialect other than draft 2020-12, or that the 2020-12 metaschema
+  rejects, is refused by name. Before, such a schema was validated as 2020-12, and a draft-4
+  pair could be reported proven included where it is not.
 - Inclusion between two list languages is decided from their items and lengths, each
   counterexample confirmed by both validators; `uniqueItems` on either side is reported unknown.
 - `L[json]` reads `NaN`, `Infinity` and `-Infinity` as one value each in `depth`, `nodes` and
