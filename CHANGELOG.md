@@ -3,6 +3,21 @@
 Notable changes to mathema-language are recorded here from its first
 release onward.
 
+## Unreleased
+
+- A JSON Schema whose top level is an array reads as a language of lists. Its items are the
+  language of `items`, and `minItems`, `maxItems` and `uniqueItems` bound every member and every
+  draw. Any other keyword at the top of the array is refused by name.
+- `L[jsonl]` (:draft): JSON Lines documents, lines split at `\n` alone, each one JSON value. The
+  empty document is a member and a blank line is not. The probe tries a raw U+2028, U+2029 or
+  U+0085 inside a string first. `lines` (:draft) bounds the number of records, and `depth`,
+  `nodes` and `width` bound the largest line.
+- Inclusion between two list languages is decided from their items and lengths, each
+  counterexample confirmed by both validators; `uniqueItems` on either side is reported unknown.
+- `L[json]` reads `NaN`, `Infinity` and `-Infinity` as one value each in `depth`, `nodes` and
+  `width`; tries the empty array, a document across lines and a CRLF document among its hazards;
+  and shrinks a deeply nested witness by its nesting first.
+
 ## 0.4.2
 
 For mathema 0.6.6.2 (`mathema>=0.6.6.2,<0.7`).
