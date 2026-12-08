@@ -48,7 +48,7 @@ def test_every_registered_predicate_word_has_a_row_in_the_canonical_spelling():
         assert re.search(rf"L\[[^\]]*,\s*{re.escape(word)} \(", ROWS[key]), ROWS[key]
 
 
-@pytest.mark.parametrize("name", ["lower", "upper"])
+@pytest.mark.parametrize("name", ["lower", "upper", "jsonl"])
 def test_each_newly_registered_language_has_a_row(name):
     assert name in _entry_points("mathema.languages")
     assert re.search(rf"L\[{name}[\],]", ROWS[name])
@@ -61,12 +61,17 @@ def test_the_alphabet_constructor_has_a_row_headed_by_an_alphabet_expression():
 
 def test_there_is_a_row_for_every_new_entry_point_and_no_other():
     assert set(ROWS) == {"lower", "upper", "matches", "contains", "starts_with", "ends_with",
-                         "within", "pattern", "alphabet"}
+                         "within", "pattern", "alphabet", "jsonl", "lines"}
+
+
+def test_the_lines_refinement_has_a_row_over_json_lines():
+    assert "lines" in _entry_points("mathema.language_refinements")
+    assert re.search(r"L\[jsonl, lines <= \d+\]", ROWS["lines"])
 
 
 @pytest.mark.parametrize("key", sorted(words._DRAFT_ROWS))
 def test_a_row_parses_and_renders_back_to_itself(key):
-    if not words._WORDS and key not in ("lower", "upper"):
+    if not words._WORDS and key not in ("lower", "upper", "jsonl", "lines"):
         pytest.skip("this mathema has no word registry")
     from mathema.conjecture import claim
     from mathema.spec import render_claim_text
