@@ -16,7 +16,10 @@ built from mathema's `RefinedLanguage` kit.
   so any depth is read. On a language of plain text they are refused. The
   plain member at a bound for `L[json]` is the simplest document with
   that measure (`[[[]]]` for depth 3), and built members are random
-  documents of exactly that measure."""
+  documents of exactly that measure. On `L[jsonl]` they measure the
+  largest line.
+- `lines` (:draft): the records of a JSON Lines document, on `L[jsonl]`
+  alone; the plain member of `n` records is `n` lines of `0`."""
 from __future__ import annotations
 
 import random
@@ -137,6 +140,31 @@ def _denotes_json(language: Any) -> bool:
     return getattr(base, "name", None) == "json"
 
 
+def _denotes_jsonl(language: Any) -> bool:
+    """Intent:
+        Whether the language beneath any refinements of `language` is `L[jsonl]`.
+    """
+    base = language
+    while hasattr(base, "base"):
+        base = base.base
+    return getattr(base, "name", None) == "jsonl"
+
+
+def _largest_line(index: int) -> Any:
+    """Intent:
+        The function that takes a JSON Lines document to the largest `index` measure
+        (depth, nodes or width) over its lines, 0 for the empty document.
+    """
+    from .text.json_structure import scan
+    from .text.predicates import jsonl_lines
+
+    def measure(value: Any) -> int | None:
+        if not isinstance(value, str):
+            return None
+        return max((scan(line)[index] for line in jsonl_lines(value)), default=0)
+    return measure
+
+
 def _structure_measure(language: Any, key: str) -> Any:
     """Intent:
         The function that takes the `key` measure (depth, nodes or width) of a member of
@@ -151,6 +179,8 @@ def _structure_measure(language: Any, key: str) -> Any:
     from .vocabulary.tree import _walk
 
     index = _STRUCTURE_KEYS[key]
+    if _denotes_jsonl(language):
+        return _largest_line(index)
     if _denotes_json(language):
         return lambda value: scan(value)[index] if isinstance(value, str) else None
     if getattr(language, "kind", None) in ("string",):
@@ -318,6 +348,13 @@ def structure(key: str) -> Any:
 
     def refine(language: Any, interval: Any) -> Any:
         measure = _structure_measure(language, key)
+        if _denotes_jsonl(language):
+            return RefinedLanguage(
+                language, key, interval, measure=measure,
+                plain=lambda n: _one_line(_json_plain(key, n)),
+                build=lambda rng, n: _one_line(_json_build(key, rng, n)),
+                schema={"x-mathema": {key: [_range(interval)[0], _range(interval)[1]]}},
+                hazard_kind="shape")
         json_text = _denotes_json(language)
         kit = _JsonStructureLanguage if json_text else RefinedLanguage
         return kit(
@@ -331,9 +368,46 @@ def structure(key: str) -> Any:
     return refine
 
 
+def _one_line(document: str | None) -> str | None:
+    """Intent:
+        A JSON document as a JSON Lines document of one record, ended by a newline.
+    """
+    return None if document is None else document + "\n"
+
+
+def _jsonl_build(rng: random.Random, n: int) -> str:
+    """Intent:
+        A random JSON Lines document of exactly `n` records, each a document `L[json]`
+        draws, its lines ended by a newline.
+    """
+    from .text.predicates import _generate_json
+    return "".join(_generate_json(rng) + "\n" for _ in range(n))
+
+
+def lines(language: Any, interval: Any) -> Any:
+    """The JSON Lines documents of `language` whose number of records
+    lies in `interval`.
+
+    Raises:
+        ValueError: `language` is not `L[jsonl]`, so it has no records to count.
+    """
+    if not _denotes_jsonl(language):
+        raise ValueError(
+            f"lines counts the records of a JSON Lines document; L[{language.name}] is not "
+            "one. Refine L[jsonl]: L[jsonl, lines <= 1000]")
+    from .text.predicates import jsonl_lines
+    lo, hi = _range(interval)
+    return RefinedLanguage(
+        language, "lines", interval,
+        measure=lambda value: len(jsonl_lines(value)) if isinstance(value, str) else None,
+        plain=lambda n: "0\n" * n if n >= 0 else None,
+        build=_jsonl_build,
+        schema={"x-mathema": {"lines": [lo, hi]}}, hazard_kind="length")
+
+
 depth = structure("depth")
 nodes = structure("nodes")
 width = structure("width")
 
 
-__all__ = ["depth", "length", "length_bound", "nodes", "width"]
+__all__ = ["depth", "length", "length_bound", "lines", "nodes", "width"]

@@ -92,6 +92,7 @@ path = "mathema_language.text.path_language:PATH"
 # provisional names
 lower = "mathema_language.text.alphabets:LOWER"
 upper = "mathema_language.text.alphabets:UPPER"
+jsonl = "mathema_language.text:JSONL"
 
 [project.entry-points."mathema.claim_families"]
 is_length_safe = "mathema_language.families:LENGTH_SAFE"
@@ -122,6 +123,7 @@ ends_with = "mathema_language.words:ENDS_WITH"
 within = "mathema_language.words:WITHIN_WORD"
 pattern = "mathema_language.words:PATTERN_WORD"
 alphabet = "mathema_language.words:ALPHABET"
+lines = "mathema_language.refinements:lines"
 
 [project.entry-points."mathema.lexicon"]
 language = "mathema_language.lexicon"

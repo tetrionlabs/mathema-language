@@ -52,6 +52,7 @@ from .predicates import (
     ISO_DATE,
     ISO_DATETIME,
     JSON,
+    JSONL,
     SHELL_SAFE,
     SLUG,
     UUID,
@@ -61,13 +62,13 @@ from .predicates import (
 LANGUAGES: dict[str, TextLanguage] = {
     language.name: language for language in (
         UNICODE, ASCII, LATIN1, PRINTABLE, DIGIT, ALPHA, ALNUM, UNICODE_ALPHA, UNICODE_ALNUM,
-        IDENTIFIER, JSON, UUID, ISO_DATE, ISO_DATETIME, IPV4, IPV6,
+        IDENTIFIER, JSON, JSONL, UUID, ISO_DATE, ISO_DATETIME, IPV4, IPV6,
         BASE64, HEX, SLUG, SHELL_SAFE,
         CONTROL, INVISIBLE, COMBINING, SURROGATE, COMPATIBILITY, ASTRAL)}
 
 __all__ = ["adapt", "pattern_language", "regex_language", "ALNUM", "ALPHA", "ASCII", "BASE64", "CONTROL", "COMBINING", "DIGIT",
            "INVISIBLE", "HEX", "IDENTIFIER", "IPV4", "IPV6", "ISO_DATE",
-           "ISO_DATETIME", "JSON", "LANGUAGES", "LATIN1", "COMPATIBILITY",
+           "ISO_DATETIME", "JSON", "JSONL", "LANGUAGES", "LATIN1", "COMPATIBILITY",
            "ASTRAL", "PRINTABLE", "SHELL_SAFE", "SLUG", "SURROGATE", "UNICODE_ALNUM", "UNICODE_ALPHA",
            "TEXT_HAZARDS", "TextLanguage", "UNICODE", "UUID",
            "casefold", "count", "endswith", "lower", "nfc", "nfc_len", "nfd", "nfkc", "nfkd", "splitlines", "startswith", "strip", "upper", "utf8_len"]

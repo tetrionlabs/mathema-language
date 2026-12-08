@@ -295,6 +295,117 @@ JSON = _JsonLanguage(
                                f"objects nested {_PAST} deep, past the recursion limit, which "
                                "loads accepts")))
 
+def jsonl_lines(s: str) -> list[str]:
+    """The lines of a JSON Lines document: `s` split at `\\n` alone, a
+    final `\\n` ending the last line rather than starting an empty one,
+    and the empty document holding none. A `\\r` stays in its line."""
+    if s == "":
+        return []
+    return (s[:-1] if s.endswith("\n") else s).split("\n")
+
+
+def _is_jsonl(s: str) -> bool:
+    """Intent:
+        Whether `s` is a JSON Lines document: every line, as `jsonl_lines` splits it, is
+        one value `json.loads` reads.
+
+    Notes:
+        A blank line, or one of whitespace alone, is not a JSON value, so a document holding
+        one is not a member; the empty document holds zero records and is one.
+    """
+    return all(_is_json(line) for line in jsonl_lines(s))
+
+
+def _generate_jsonl(rng: random.Random) -> str:
+    """Intent:
+        A random JSON Lines document of up to five records from `_generate_json`, now and
+        then one holding a line separator inside a string, its lines ended by `\\n` or
+        `\\r\\n` and the last line ended or not.
+    """
+    lines = [_generate_json(rng) for _ in range(rng.choice((0, 1, 1, 2, 3, 4, 5)))]
+    for i in range(len(lines)):
+        if rng.random() < 0.1:
+            lines[i] = json.dumps(["x" + rng.choice(_LINE_BREAKS_IN_STRINGS) + "y"],
+                                  ensure_ascii=False)
+    if not lines:
+        return ""
+    end = rng.choice(("\n", "\n", "\r\n"))
+    return end.join(lines) + (end if rng.random() < 0.7 else "")
+
+
+#: the characters `str.splitlines` splits at that JSON writes raw inside a string
+_LINE_BREAKS_IN_STRINGS = (" ", " ", "\x85")
+
+
+class _JsonlLanguage(TextLanguage):
+    """The JSON Lines documents. Its own hazards come first, the line
+    separators inside strings ahead of the rest; its outside draws are
+    the near misses a JSON Lines reader meets, a blank line among them;
+    and its shrinking keeps whole records before the kit's character
+    deletions."""
+
+    def hazards(self) -> tuple[HazardValue, ...]:
+        own = [h for h in self.extra_hazards if self.contains(h.value)]
+        seen = {h.value for h in own}
+        return (*own, *(h for h in super().hazards() if h.value not in seen))
+
+    def outside(self, rng: random.Random) -> str | None:
+        found = [s for s in _JSONL_NEAR_MISSES if not self.contains(s)]
+        if rng.random() < 0.25:
+            other = super().outside(rng)
+            if isinstance(other, str) and not self.contains(other):
+                found.append(other)
+        return rng.choice(found) if found else None
+
+    def shrink(self, value: object) -> Iterator[str]:
+        if not isinstance(value, str):
+            return
+        seen = {value}
+        lines = jsonl_lines(value)
+        candidates = [""] + [line + "\n" for line in lines]
+        candidates += ["".join(line + "\n" for j, line in enumerate(lines) if j != i)
+                       for i in range(len(lines))]
+        for s in candidates:
+            if s not in seen and len(s) < len(value) and self.contains(s):
+                seen.add(s)
+                yield s
+        for s in super().shrink(value):
+            if s not in seen:
+                seen.add(s)
+                yield s
+
+
+#: documents just outside `L[jsonl]`
+_JSONL_NEAR_MISSES = (
+    "\n", "\n\n", "0\n\n", "0\n\n1\n", "0\n \n1\n", "\r\n", "﻿0\n",
+    '{\n  "a": 0\n}\n', "0 1\n", "0 1\n")
+
+#: what `_is_jsonl` accepts: JSON Lines, one `json.loads` value per line
+JSONL = _JsonlLanguage(
+    "jsonl", level="predicate", accepts=_is_jsonl, generate=_generate_jsonl,
+    pool=string.printable, outside_pool="{'",
+    extra_hazards=(
+        HazardValue("text", '{"a":"x y"}\n',
+                    "U+2028 inside a string, a line break to str.splitlines"),
+        HazardValue("text", '[" "]\n',
+                    "U+2029 inside a string, a line break to str.splitlines"),
+        HazardValue("text", '"\x85"\n', "U+0085 inside a string, a line break to str.splitlines"),
+        HazardValue("empty", "", "the empty document, zero records"),
+        HazardValue("text", "0\n", "one record"),
+        HazardValue("text", "0", "one record with no final newline"),
+        HazardValue("text", "0\n1", "two records, the last with no final newline"),
+        HazardValue("text", "0\r\n1\r\n", "records ending in CRLF"),
+        HazardValue("text", "0\n1\r\n", "records ending in LF and in CRLF"),
+        HazardValue("text", '{"a":0}\n[1]\n"s"\nnull\n', "records of different kinds"),
+        HazardValue("text", "[]\n{}\n", "empty containers"),
+        HazardValue("text", "NaN\n1e309\n", "the NaN literal and a number past the largest double"),
+        HazardValue("duplicate", '{"a":1,"a":2}\n', "a duplicate key, which loads reads as the last"),
+        HazardValue("length", "[" * _PAST + "]" * _PAST + "\n",
+                    f"one record nested {_PAST} deep, past the recursion limit"),
+        HazardValue("length", "0\n" * 10000, "ten thousand records"),
+        HazardValue("length", "[" + ",".join(["0"] * 10000) + "]\n",
+                    "one record of ten thousand items")))
+
 #: what `uuid.UUID` accepts: hyphenated, bare, braced and urn forms
 UUID = TextLanguage(
     "uuid", level="predicate", accepts=_is_uuid, generate=_generate_uuid,
@@ -387,4 +498,4 @@ SHELL_SAFE = TextLanguage(
     schema={"pattern": "^[A-Za-z0-9@%_\\-+=:,./]+$"})
 
 __all__ = ["BASE64", "HEX", "IDENTIFIER", "IPV4", "IPV6", "ISO_DATE",
-           "ISO_DATETIME", "JSON", "SHELL_SAFE", "SLUG", "UUID"]
+           "ISO_DATETIME", "JSON", "JSONL", "SHELL_SAFE", "SLUG", "UUID", "jsonl_lines"]

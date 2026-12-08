@@ -867,6 +867,8 @@ _DRAFT_ROWS: dict[str, str] = {
     "within": 'for p in L[path, within ("/workspace")], f(p) = p',
     "pattern": 'for s in L[ascii, pattern ("AA99[ ]9AA")], f(s) = s',
     "alphabet": 'for s in L[lower + digit + "_"], f(s) = s',
+    "jsonl": "for s in L[jsonl], f(s) = s",
+    "lines": "for s in L[jsonl, lines <= 1000], f(s) = s",
 }
 
 __all__ = ["ALPHABET", "CONTAINS", "ENDS_WITH", "MATCHES", "PATTERN_WORD", "STARTS_WITH", "WITHIN_WORD"]

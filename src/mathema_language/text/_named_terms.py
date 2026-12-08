@@ -230,6 +230,7 @@ _DEFINITIONS: dict[str, Callable[[], dict[str, Any]]] = {
 #: why a membership test has no regular-language definition, by its qualified name
 _NOT_REGULAR: dict[str, str] = {
     _PREDICATES + "_is_json": _NESTS,
+    _PREDICATES + "_is_jsonl": _NESTS,
     "mathema_language.text.yaml_language._is_yaml": _NESTS,
     "mathema_language.text.toml_language._is_toml": _NESTS,
 }
