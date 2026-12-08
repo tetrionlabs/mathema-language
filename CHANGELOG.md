@@ -15,8 +15,8 @@ release onward.
 - A JSON Schema whose top level is a string reads as a text language with its regular-language
   term, so `subset` between two string schemas is decided.
 - A JSON Schema that declares a dialect other than draft 2020-12, or that the 2020-12 metaschema
-  rejects, is refused by name. Before, such a schema was validated as 2020-12, and a draft-4
-  pair could be reported proven included where it is not.
+  rejects, is refused by name, so membership, draws and inclusion always read the schema in the
+  dialect its validator uses.
 - Inclusion between two list languages is decided from their items and lengths, each
   counterexample confirmed by both validators; `uniqueItems` on either side is reported unknown.
 - `L[json]` reads `NaN`, `Infinity` and `-Infinity` as one value each in `depth`, `nodes` and
