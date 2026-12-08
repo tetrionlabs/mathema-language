@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Tetrion Ltd
 """A JSON Schema (a dict with `type: object` and `properties`) as a
-row schema: property types, `required`, `additionalProperties`,
-bounds, lengths, `pattern`, `enum` and `const` read into the neutral
-model; members are dicts validated by `jsonschema`. A local `$ref`
+row schema, and one whose top level is an array as a list language
+(`schema.lists`). For a row schema, property types, `required`,
+`additionalProperties`, bounds, lengths, `pattern`, `enum` and `const`
+are read into the neutral model, and members are dicts validated by
+`jsonschema`. A local `$ref`
 (`#`, `#/$defs/<name>`, `#/definitions/<name>`) reads as a reference to
 that definition, so a schema may refer to itself; any other `$ref` is
 refused at adaptation."""
@@ -174,14 +176,21 @@ def schema_of(schema: dict[str, Any]) -> RowSchema:
 
 
 @priority(DOCUMENT)
-def adapt(obj: Any) -> RowLanguage | None:
-    """The row language of a JSON Schema object, or None for anything
-    else; a JSON Schema with the jsonschema package not installed is
-    refused with the extra to install."""
-    if not _looks_like_row_schema(obj):
+def adapt(obj: Any) -> Any:
+    """The row language of a JSON Schema object, the list language of a
+    JSON Schema array, or None for anything else; a JSON Schema with the
+    jsonschema package not installed is refused with the extra to
+    install, and an array schema with a keyword the list language does
+    not read is refused by name."""
+    from ..lists import ListLanguage, looks_like_array_schema
+
+    is_array = looks_like_array_schema(obj)
+    if not is_array and not _looks_like_row_schema(obj):
         return None
     if importlib.util.find_spec("jsonschema") is None:
         raise MissingLibrary("L[a JSON Schema]", "jsonschema", "jsonschema")
+    if is_array:
+        return ListLanguage(obj)
     return RowLanguage(schema_of(obj), JsonSchemaEcosystem(obj))
 
 
