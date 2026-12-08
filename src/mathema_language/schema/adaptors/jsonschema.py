@@ -2,7 +2,8 @@
 # Copyright 2026 Tetrion Ltd
 """A JSON Schema (a dict with `type: object` and `properties`) as a
 row schema, and one whose top level is an array as a list language
-(`schema.lists`). For a row schema, property types, `required`,
+(`schema.lists`), and one whose top level is a string as a text
+language (`string_language`). For a row schema, property types, `required`,
 `additionalProperties`, bounds, lengths, `pattern`, `enum` and `const`
 are read into the neutral model, and members are dicts validated by
 `jsonschema`. A local `$ref`
@@ -199,17 +200,58 @@ def other_dialect(schema: Any) -> str | None:
     return None
 
 
+#: the keywords on a string schema the text language reads, annotations among them
+_STRING_KEYWORDS = frozenset({
+    "type", "pattern", "minLength", "maxLength", "title", "description", "$schema", "$id",
+    "$comment", "default", "examples", "deprecated", "readOnly", "writeOnly"})
+
+
+def _looks_like_string_schema(obj: Any) -> bool:
+    """Intent:
+        Whether `obj` is a dict whose `type` is `string`.
+    """
+    return isinstance(obj, dict) and obj.get("type") == "string"
+
+
+def string_language(schema: dict[str, Any]) -> Any:
+    """The text language of a string schema: every `str` where it states
+    no `pattern`, else the strings `re.search` finds the pattern in, as
+    the jsonschema validator reads `pattern`, and within `minLength` and
+    `maxLength` in code points.
+
+    Raises:
+        ValueError: the schema states a keyword the text language does not read.
+    """
+    unread = sorted(k for k in schema if k not in _STRING_KEYWORDS)
+    if unread:
+        named = ", ".join(repr(k) for k in unread)
+        raise ValueError(f"the JSON Schema keyword{'s' if len(unread) > 1 else ''} {named} on "
+                         "a string schema is not read by its text language, which reads "
+                         "pattern, minLength and maxLength")
+    from ...text import UNICODE, regex_language
+    language: Any = UNICODE
+    if isinstance(schema.get("pattern"), str):
+        language = regex_language(schema["pattern"], "contains")
+    lo, hi = schema.get("minLength", 0), schema.get("maxLength")
+    if lo or hi is not None:
+        from ...refinements import length, length_bound
+        language = length(language, length_bound(int(lo), None if hi is None else int(hi)))
+    return language
+
+
 @priority(DOCUMENT)
 def adapt(obj: Any) -> Any:
     """The row language of a JSON Schema object, the list language of a
-    JSON Schema array, or None for anything else; a JSON Schema with the
+    JSON Schema array, the text language of a JSON Schema string, or None
+    for anything else; a JSON Schema with the
     jsonschema package not installed is refused with the extra to
     install, and an array schema with a keyword the list language does
     not read is refused by name."""
     from ..lists import ListLanguage, looks_like_array_schema
 
     is_array = looks_like_array_schema(obj)
-    if not is_array and not _looks_like_row_schema(obj):
+    is_string = _looks_like_string_schema(obj)
+    if not is_array and not is_string and not _looks_like_row_schema(obj):
         return None
     if importlib.util.find_spec("jsonschema") is None:
         raise MissingLibrary("L[a JSON Schema]", "jsonschema", "jsonschema")
@@ -230,7 +272,9 @@ def adapt(obj: Any) -> Any:
                          f"{e.message}") from None
     if is_array:
         return ListLanguage(obj)
+    if is_string:
+        return string_language(obj)
     return RowLanguage(schema_of(obj), JsonSchemaEcosystem(obj))
 
 
-__all__ = ["adapt", "other_dialect", "schema_of"]
+__all__ = ["adapt", "other_dialect", "schema_of", "string_language"]
