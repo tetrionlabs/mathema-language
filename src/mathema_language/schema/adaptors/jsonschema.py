@@ -8,7 +8,9 @@ are read into the neutral model, and members are dicts validated by
 `jsonschema`. A local `$ref`
 (`#`, `#/$defs/<name>`, `#/definitions/<name>`) reads as a reference to
 that definition, so a schema may refer to itself; any other `$ref` is
-refused at adaptation."""
+refused at adaptation. A schema that declares a `$schema` other than
+draft 2020-12, at its root or inside, is refused by name, since
+membership is the draft 2020-12 validator's."""
 from __future__ import annotations
 
 import contextvars
@@ -175,6 +177,27 @@ def schema_of(schema: dict[str, Any]) -> RowSchema:
                      definitions=tuple(context["definitions"].items()))
 
 
+#: the `$schema` values that name draft 2020-12, the dialect membership is decided in
+_DIALECT_2020_12 = {"https://json-schema.org/draft/2020-12/schema",
+                    "http://json-schema.org/draft/2020-12/schema"}
+
+
+def other_dialect(schema: Any) -> str | None:
+    """The first `$schema` in `schema` or any schema inside it that
+    names a dialect other than draft 2020-12, or None."""
+    stack = [schema]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            declared = node.get("$schema")
+            if isinstance(declared, str) and declared.rstrip("#") not in _DIALECT_2020_12:
+                return declared
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return None
+
+
 @priority(DOCUMENT)
 def adapt(obj: Any) -> Any:
     """The row language of a JSON Schema object, the list language of a
@@ -189,9 +212,16 @@ def adapt(obj: Any) -> Any:
         return None
     if importlib.util.find_spec("jsonschema") is None:
         raise MissingLibrary("L[a JSON Schema]", "jsonschema", "jsonschema")
+    dialect = other_dialect(obj)
+    if dialect is not None:
+        raise ValueError(
+            f"the JSON Schema declares $schema {dialect!r}, which is not read: membership is "
+            "decided by the draft 2020-12 validator, and another dialect gives some keywords "
+            "another meaning (draft 4 has no const and a boolean exclusiveMinimum). Write the "
+            "schema in draft 2020-12, or drop $schema if it already reads that way")
     if is_array:
         return ListLanguage(obj)
     return RowLanguage(schema_of(obj), JsonSchemaEcosystem(obj))
 
 
-__all__ = ["adapt", "schema_of"]
+__all__ = ["adapt", "other_dialect", "schema_of"]
