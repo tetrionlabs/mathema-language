@@ -50,15 +50,19 @@ The `z3-solver` dependency is the optional `[smt]` extra."""
 from __future__ import annotations
 
 import decimal
+import functools
 import math
+import os
 import re
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import PurePath
 from typing import Any
 
 from ._missing import MissingLibrary
+from .schema import _validators
 from .schema.model import NO_DEFAULT, Constraints, Field, RowSchema
 from .text import _regular as _rx
 from .text._algebra import _MAX_CODE, _cs_has, _cs_inter, _cs_union, _re_sets
@@ -91,6 +95,12 @@ _JSON_SCHEMA_ENFORCED_UNREAD = {
 #: z3, which would read it as the text of its escape
 _Z3_MAX_CHAR = 0x2FFFF
 
+#: the wall-clock seconds one decision may take before it is stopped and reads `unknown`. z3
+#: overruns its own time limit on some text questions (a Unicode word class or word boundary in
+#: a record's pattern) without end, holding the interpreter as it runs, so a decision runs in a
+#: child process that is stopped at this bound, where the platform can fork one.
+_BACKSTOP_SECONDS = 60.0
+
 #: the scalar types the encoding reads
 _READ_BASES = {"bool", "int", "float", "decimal", "string", "categorical", "list", "struct", "any"}
 
@@ -118,6 +128,89 @@ class _InclusionResult:
         if self.verdict == "falsified":
             return f"falsified   {self.witness}: {self.reason}"
         return f"{self.verdict}   {self.reason}".rstrip()
+
+
+#: whether this process is a child a bounded decision runs in, where a decision runs directly
+_IN_CHILD = False
+
+
+def _bounded(decide: Callable[..., _InclusionResult]) -> Callable[..., _InclusionResult]:
+    """Intent:
+        Returns `decide` run in a child process and stopped after `backstop_seconds` (a keyword
+        the returned function takes, `_BACKSTOP_SECONDS` when None), past which the decision is
+        `unknown` naming the backstop.
+
+    Notes:
+        Where the platform cannot fork, and inside such a child, `decide` runs directly. An
+        exception `decide` raises is raised again by the caller.
+    """
+    @functools.wraps(decide)
+    def bounded(*args: Any, backstop_seconds: float | None = None,
+                **kwargs: Any) -> _InclusionResult:
+        if _IN_CHILD or not hasattr(os, "fork"):
+            return decide(*args, **kwargs)
+        _z3()
+        seconds = _BACKSTOP_SECONDS if backstop_seconds is None else backstop_seconds
+        return _in_child(functools.partial(decide, *args, **kwargs), seconds)
+    return bounded
+
+
+def _in_child(compute: Callable[[], _InclusionResult], seconds: float) -> _InclusionResult:
+    """Intent:
+        Returns what `compute` returns, computed in a forked child process, or `unknown` when it
+        has not answered within `seconds`; the child is then killed.
+
+    Raises:
+        Exception: the exception `compute` raised, or a RuntimeError naming it when it does not
+            cross between processes.
+    """
+    import pickle
+    import select
+    import signal
+    import warnings
+    read, write = os.pipe()
+    with warnings.catch_warnings():
+        # the child only computes and writes its answer, taking no lock another thread holds
+        warnings.simplefilter("ignore", DeprecationWarning)
+        pid = os.fork()
+    if pid == 0:  # pragma: no cover -- the child process
+        global _IN_CHILD
+        _IN_CHILD = True
+        os.close(read)
+        try:
+            try:
+                payload = pickle.dumps((True, compute()))
+            except BaseException as e:
+                try:
+                    payload = pickle.dumps((False, e))
+                except Exception:
+                    payload = pickle.dumps((False, RuntimeError(repr(e))))
+            with os.fdopen(write, "wb") as out:
+                out.write(payload)
+        finally:
+            os._exit(0)
+    os.close(write)
+    chunks: list[bytes] = []
+    deadline = time.monotonic() + seconds
+    with os.fdopen(read, "rb", buffering=0) as answer:
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([answer], [], [], left)[0]:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+                return _InclusionResult("unknown", f"stopped by the backstop of {seconds:g} s: "
+                                        "the solver ran past its own time limit")
+            chunk = answer.read(1 << 16)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    os.waitpid(pid, 0)
+    if not chunks:
+        return _InclusionResult("unknown", "the process deciding it ended without an answer")
+    ok, value = pickle.loads(b"".join(chunks))
+    if ok:
+        return value  # type: ignore[no-any-return]
+    raise value
 
 
 def _z3() -> Any:
@@ -167,6 +260,16 @@ class MembershipEncoding:
         self.pattern_mode = ""
         # whether the record in hand is validated by pydantic
         self.pydantic = False
+        # the equality the record in hand's validation compares an enum, const or level by
+        # (`schema._validators`); none given, a value equals only its own encoding
+        self.equality = ""
+        # the record in hand's library admits a whole float for an integer (JSON Schema's)
+        self.json_numbers = False
+        # the record in hand's library admits NaN for a number past every bound
+        self.nan_numbers = False
+        # what the encoding reads only roughly, so that a proof is declined while the search
+        # for a counterexample still runs
+        self.proof_declined: list[str] = []
 
     def var(self, name: str) -> Any:
         """The z3 variable of the field `name` names, as `field_names`
@@ -205,6 +308,17 @@ class MembershipEncoding:
                 raise Untranslated(f"the text {value!r}, past the characters z3 holds")
             return V.s(self.z3.StringVal(value))
         raise Untranslated(f"the value {value!r}")
+
+    def equal(self, x: Any, value: Any, D: Any = None) -> Any:
+        """The formula: `x` is a value the record in hand's validation finds equal to `value`,
+        every kind of value that equality matches (`schema._validators.equal_values`)."""
+        if not self.equality:
+            return x == self.const(value, D)
+        try:
+            values = _validators.equal_values(value, self.equality)
+        except _validators.NotListed as e:
+            raise Untranslated(f"an enum or const holding {e}") from e
+        return self.z3.Or(*[x == self.const(v, D) for v in values])
 
     def _real(self, value: Any) -> Any:
         """Intent:
@@ -319,8 +433,21 @@ class MembershipEncoding:
         if t.base == "bool":
             conds.append(V.is_b(x))
         elif t.base == "int":
-            conds.append(V.is_i(x))
             n = V.iv(x)
+            if self.json_numbers:
+                # a whole float is an integer too, read as the int of its value
+                whole = V.rv(x)
+                conds.append(z3.Or(V.is_i(x), z3.And(V.is_r(x), z3.IsInt(whole))))
+                n = z3.If(V.is_i(x), V.iv(x), z3.ToInt(whole))
+                if c.multiple_of is not None and isinstance(c.multiple_of, int) \
+                        and not isinstance(c.multiple_of, bool) \
+                        and not _validators.float_multiple_is_exact(c.multiple_of):
+                    self.proof_declined.append(
+                        f"the divisor {c.multiple_of} on .{f.name}, past what a double holds, "
+                        "which the validator applies to a whole float in float arithmetic")
+                    conds.append(V.is_i(x))
+            else:
+                conds.append(V.is_i(x))
             if t.bits:
                 lo, hi = ((-(1 << (t.bits - 1)), (1 << (t.bits - 1)) - 1) if t.signed
                           else (0, (1 << t.bits) - 1))
@@ -346,7 +473,8 @@ class MembershipEncoding:
                     num.append(z3.Not(V.is_i(x)))
             alternatives = [z3.And(*num)]
             if t.base == "float":
-                specials = side == "older" or f.nan_allowed
+                nan = f.nan_allowed or self.nan_numbers
+                specials = side == "older" or nan
                 if specials:
                     c_lo = c.min is not None or c.exclusive_min is not None
                     c_hi = c.max is not None or c.exclusive_max is not None
@@ -354,7 +482,7 @@ class MembershipEncoding:
                         alternatives.append(V.is_pinf(x))
                     if not c_lo:
                         alternatives.append(V.is_ninf(x))
-                    if f.nan_allowed:
+                    if nan:
                         alternatives.append(V.is_nan(x))
             conds.append(z3.Or(*alternatives))
         elif t.base == "string":
@@ -398,12 +526,12 @@ class MembershipEncoding:
             conds.append(z3.ForAll([k], z3.Implies(z3.And(k >= 0, k < n),
                                                    self.member(item, items[k], side, False, self.I))))
         elif t.base == "categorical":
-            conds.append(z3.Or(*[x == self.const(level, D) for level in (t.levels or ())]) if t.levels
-                         else z3.BoolVal(False))
+            conds.append(z3.Or(*[self.equal(x, level, D) for level in (t.levels or ())])
+                         if t.levels else z3.BoolVal(False))
         if c.enum is not None:
-            conds.append(z3.Or(*[x == self.const(e, D) for e in c.enum]) if c.enum else z3.BoolVal(False))
+            conds.append(z3.Or(*[self.equal(x, e, D) for e in c.enum]) if c.enum else z3.BoolVal(False))
         if c.const is not NO_DEFAULT:
-            conds.append(x == self.const(c.const, D))
+            conds.append(self.equal(x, c.const, D))
         options.append(z3.And(*conds))
         return z3.Or(*options)
 
@@ -461,12 +589,18 @@ class MembershipEncoding:
             # the jsonschema validator reads `pattern` by `re.search`
             self.pattern_mode = "search" if b.ecosystem.name == "jsonschema" else ""
             self.pydantic = b.ecosystem.name == "pydantic"
+            self.equality = _validators.equality(b.ecosystem.name)
+            self.json_numbers = _validators.integer_admits_whole_floats(b.ecosystem.name)
+            self.nan_numbers = _validators.number_admits_nan(b.ecosystem.name)
             try:
                 shape = self.row(b.schema, names, side, _SUPPORTED[b.ecosystem.name])
             finally:
                 self.no_surrogates = ""
                 self.pattern_mode = ""
                 self.pydantic = False
+                self.equality = ""
+                self.json_numbers = False
+                self.nan_numbers = False
             # the text of a path a converter builds is never empty
             # (`Path("")` is `.`), so neither is the text the encoding holds
             for dest, convert in (getattr(b.ecosystem, "converters", None) or {}).items():
@@ -830,34 +964,6 @@ def sre_maxrepeat() -> int:
     return int(sre_constants.MAXREPEAT)
 
 
-def _converting_model(language: Any) -> str | None:
-    """Intent:
-        Names a shape of `language` that is a pydantic model in lax mode with a field that is
-        not text, at any depth, or returns None: such a model admits input of other kinds (the
-        text "1" for an int) by converting it.
-    """
-    def converts(fields: Any) -> bool:
-        for f in fields or ():
-            t = f.type
-            if t.base == "struct":
-                if converts(t.fields):
-                    return True
-            elif t.base == "list":
-                if t.item is not None and (t.item.base != "string" or
-                                           converts(getattr(t.item, "fields", None))):
-                    return True
-            elif t.base != "string":
-                return True
-        return False
-    for b in _branches(language):
-        if b.ecosystem.name != "pydantic":
-            continue
-        config = getattr(b.ecosystem.model, "model_config", None) or {}
-        if not config.get("strict") and converts(b.schema.fields):
-            return str(b.name)
-    return None
-
-
 def _type_decimal_scale(t: Any, seen: set[int]) -> int:
     """Intent:
         Returns the finest scale of any decimal in type `t`, nested records, items and map
@@ -912,6 +1018,29 @@ def _schema_paths(fields: Any, prefix: FieldPath) -> list[FieldPath]:
         if f.type.base == "struct":
             out.extend(_schema_paths(f.type.fields, path))
     return out
+
+
+def _record_beside_value(*languages: Any) -> str | None:
+    """Intent:
+        Names a field that is a nested record in one shape of `languages` and a value of another
+        kind in another, or returns None. The encoding marks a nested record that is there with
+        the value `true`, so at such a field a record and the boolean `true` read alike.
+    """
+    kinds: dict[FieldPath, set[bool]] = {}
+    def walk(fields: Any, prefix: FieldPath) -> None:
+        for f in fields or ():
+            path = (*prefix, f.name)
+            kinds.setdefault(path, set()).add(f.type.base == "struct")
+            if f.type.base == "struct":
+                walk(f.type.fields, path)
+    for language in languages:
+        for b in _branches(language):
+            walk(b.schema.fields, ())
+    for path, seen in kinds.items():
+        if len(seen) == 2:
+            return (f"the field .{_spell(path)}, a nested record on one side and a value of "
+                    "another kind on the other, which the encoding does not tell apart from true")
+    return None
 
 
 def _paths(language: Any) -> list[FieldPath]:
@@ -1081,6 +1210,16 @@ def untranslated(language: Any, shape: list[str] | None = None) -> str | None:
                     and getattr(convert, "__name__", "") not in _TEXT_CONVERTERS:
                 return f"{language.name}: the type {getattr(convert, '__name__', convert)!r} of {dest}"
     if ecosystem.name == "jsonschema":
+        dialect = _validators.other_dialect(ecosystem.schema)
+        if dialect is not None:
+            return (f"{language.name}: the JSON Schema declares $schema {dialect!r}; membership "
+                    "is read as draft 2020-12, and another dialect gives some keywords another "
+                    "meaning")
+        for keyword in _validators.root_value_keywords(ecosystem.schema):
+            root = f"{language.name}: the JSON Schema keyword '{keyword} (on the record itself)'"
+            if shape is None:
+                return root
+            shape.append(root)
         keywords = _unread_keywords(ecosystem.schema)
         if keywords:
             return f"{language.name}: the JSON Schema keyword {sorted(keywords)[0]!r}"
@@ -1637,6 +1776,7 @@ def _float_line(older: Any, newer: Any, base: dict[str, Any] | None) -> tuple[li
     return tried, None
 
 
+@_bounded
 def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
     """Intent:
         Decides whether `newer` admits every record `older` admits: `proven`, `falsified` with a
@@ -1664,11 +1804,12 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         why = untranslated(language, declined)
         if why:
             return _InclusionResult("unknown", f"not translated: {why}")
-    converts = _converting_model(older)
-    if converts and any(b.ecosystem.name != "pydantic" for b in _branches(newer)):
-        return _InclusionResult("unknown", f"not translated: {converts} converts its input to its "
-                                "field types (pydantic's lax mode), which the encoding does not "
-                                "read against another library's validation")
+    converts = _validators.conversion_unread(_branches(older), _branches(newer))
+    if converts:
+        return _InclusionResult("unknown", f"not translated: {converts}")
+    mixed = _record_beside_value(older, newer)
+    if mixed:
+        declined.append(mixed)
     enc = MembershipEncoding(z3)
     enc.decimal_scale = _decimal_scale(older, newer)
     names = list(dict.fromkeys([*field_names(older), *field_names(newer)]))
@@ -1697,6 +1838,7 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         answer, kept = solver.check(), []
     if answer == z3.unknown:
         return _InclusionResult("unknown", f"z3 did not decide it ({solver.reason_unknown()})")
+    declined += enc.proof_declined
     if answer == z3.unsat and declined:
         return _InclusionResult("unknown", f"proof declined: {declined[0]}; searched for a "
                                 "counterexample and found none")
@@ -1860,6 +2002,7 @@ def _solve_text(wanted: Any, inside: list[bool], timeout_ms: int) -> tuple[str, 
     return "unknown", solver.reason_unknown()
 
 
+@_bounded
 def _text_inclusion(a: Any, b: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
     """Intent:
         Decides whether every string pattern language `a` holds, `b` holds: `proven`,
@@ -1881,6 +2024,7 @@ def _text_inclusion(a: Any, b: Any, *, timeout_ms: int = 5000) -> _InclusionResu
                             f"({a.name} must hold it and {b.name} not)")
 
 
+@_bounded
 def _text_emptiness(a: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
     """Intent:
         Decides whether pattern language `a` holds no string: `proven`, `falsified` with a
@@ -1900,6 +2044,7 @@ def _text_emptiness(a: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
     return _InclusionResult("unknown", f"z3 offered {found!r}, which re does not confirm")
 
 
+@_bounded
 def _text_disjointness(a: Any, b: Any, *, timeout_ms: int = 5000) -> _InclusionResult:
     """Intent:
         Decides whether pattern languages `a` and `b` share no string: `proven`, `falsified`
@@ -1937,6 +2082,7 @@ def _text_equivalence(a: Any, b: Any, *, timeout_ms: int = 5000) -> _InclusionRe
     return ab if ab.verdict == "unknown" else ba
 
 
+@_bounded
 def _field_in(language: Any, name: str, text_language: Any, *,
               timeout_ms: int = 5000) -> _InclusionResult:
     """Intent:
@@ -1961,6 +2107,9 @@ def _field_in(language: Any, name: str, text_language: Any, *,
     answer = solver.check()
     if answer == z3.unknown:
         return _InclusionResult("unknown", f"z3 did not decide it ({solver.reason_unknown()})")
+    mixed = [*filter(None, [_record_beside_value(language)]), *enc.proof_declined]
+    if answer == z3.unsat and mixed:
+        return _InclusionResult("unknown", f"proof declined: {mixed[0]}")
     if answer == z3.unsat:
         return _InclusionResult("proven", f"every {name} {language.name} admits is in "
                                 f"L[{text_language.name}]")

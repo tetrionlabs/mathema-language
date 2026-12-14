@@ -3,6 +3,21 @@
 Notable changes to mathema-language are recorded here from its first
 release onward.
 
+## Unreleased
+
+- Record inclusion reads each library's own equality and numbers: a JSON Schema `integer` admits
+  a whole float (`1.0`), a JSON Schema `number` admits NaN past every bound, an `enum` or `const`
+  matches `1` and `1.0` alike and a boolean only by a boolean, and a pydantic `Literal[1]` admits
+  `True` and `1.0` in either mode.
+- A record inclusion is proven only where the reading is exact. It is unknown, naming the reason,
+  for a JSON Schema whose `$schema` names a dialect other than draft 2020-12; for a `const` or
+  `enum` on the object schema itself, an integer `multipleOf` past 2**53, and a field that is a
+  nested record on one side and another kind of value on the other (each still searched for a
+  counterexample); and for a pydantic model in lax mode against a model that converts a
+  shared field otherwise, by another type or strictly.
+- Every record and text inclusion returns within a wall-clock backstop of 60 seconds, `unknown`
+  when the backstop stops it, on platforms that can fork a process.
+
 ## 0.4.2
 
 For mathema 0.6.6.2 (`mathema>=0.6.6.2,<0.7`).

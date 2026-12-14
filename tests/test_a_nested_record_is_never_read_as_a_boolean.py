@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Tetrion Ltd
-"""A nested record is a value of its own kind: a field that holds a record is never taken to
-hold a boolean, so an inclusion between a record and a boolean is not proven."""
+"""A nested record and the boolean `true` are different values, so an inclusion between a field
+that holds a record and one that holds a boolean is never proven."""
 import pytest
 
 pytest.importorskip("z3")

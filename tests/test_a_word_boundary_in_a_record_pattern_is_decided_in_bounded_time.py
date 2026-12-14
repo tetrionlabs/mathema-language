@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Tetrion Ltd
 """An inclusion between records whose patterns hold Unicode word classes and word boundaries
-(`\\b`, `\\w`, `\\d`) returns within a bounded time, `unknown` when the solver's budget runs
-out, and never proves what the validator refutes."""
+(`\\b`, `\\w`, `\\d`) returns within its backstop, `unknown` when the backstop stops it, and
+never proves what the validator refutes."""
 import json
 import subprocess
 import sys
@@ -15,8 +15,11 @@ pytest.importorskip("jsonschema")
 
 from tests._never_proven import admits  # noqa: E402
 
-#: the seconds one inclusion may take here, well past what a spent budget needs
-LIMIT = 90
+#: the backstop each inclusion here runs under, in seconds
+BACKSTOP = 8
+
+#: the seconds one inclusion may take here: its backstop, and the time to start a process
+LIMIT = 60
 
 CASES = {
     r"\bx into x": (r"\bx", "x", None),
@@ -40,7 +43,7 @@ def test_a_word_class_pattern_is_decided_in_bounded_time(name):
     program = textwrap.dedent(f"""
         import json
         from mathema_language import smt
-        r = smt._schema_inclusion({_obj(older)!r}, {_obj(newer)!r})
+        r = smt._schema_inclusion({_obj(older)!r}, {_obj(newer)!r}, backstop_seconds={BACKSTOP})
         print(json.dumps([r.verdict, r.reason, r.witness]))
     """)
     run = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True,

@@ -39,7 +39,6 @@ def test_an_inclusion_a_whole_float_breaks_is_never_proven(name):
 
 def test_an_enum_holding_true_still_holds_one_and_one_point_zero():
     from mathema_language import smt
-
     from tests._never_proven import admits
     older, newer, _ = CASES["an integer into an enum of whole floats it does not list"]
     for value in (0, 1, 0.0, 1.0):
