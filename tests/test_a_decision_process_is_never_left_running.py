@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Tetrion Ltd
-"""A decision run in a child process leaves no process behind: one interrupted while it waits
+"""A decision run in a child process (one whose patterns hold a class escape or a word
+boundary) leaves no process behind: one interrupted while it waits
 is stopped, one that crashes reads unknown saying so, and an exception it raises reaches the
 caller."""
 import os
@@ -68,7 +69,8 @@ def test_a_crashed_child_reads_unknown_and_says_it_crashed(tmp_path):
                 os.kill(os.getpid(), signal.SIGSEGV)
             return orig(self, *a, **k)
         smt.MembershipEncoding.__init__ = boom
-        r = smt._schema_inclusion(o({"type": "integer"}), o({"type": "integer", "minimum": 0}))
+        r = smt._schema_inclusion(o({"type": "string", "pattern": r"\\d"}),
+                                  o({"type": "string", "pattern": "x"}))
         say(f"{r.verdict} {'crashed' in r.reason} {children()}")
     """, tmp_path)
     assert out == "unknown True []", out
@@ -80,7 +82,8 @@ def test_an_exception_in_the_child_reaches_the_caller(tmp_path):
             raise KeyError("in the child")
         smt.MembershipEncoding.__init__ = raiser
         try:
-            smt._schema_inclusion(o({"type": "integer"}), o({"type": "integer", "minimum": 0}))
+            smt._schema_inclusion(o({"type": "string", "pattern": r"\\d"}),
+                                  o({"type": "string", "pattern": "x"}))
             say("no exception")
         except KeyError:
             say(f"raised {children()}")

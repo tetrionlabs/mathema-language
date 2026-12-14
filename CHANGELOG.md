@@ -15,8 +15,21 @@ release onward.
   nested record on one side and another kind of value on the other (each still searched for a
   counterexample); and for a pydantic model in lax mode against a model that converts a
   shared field otherwise, by another type or strictly.
-- Every record and text inclusion returns within a wall-clock backstop of 60 seconds, `unknown`
-  when the backstop stops it, on platforms that can fork a process.
+- A record inclusion is proven only where it holds for a record given as JSON and as Python
+  objects; otherwise it is unknown, naming the Python input that breaks it: bytes for a lax
+  pydantic `str`, a tuple for a lax `list`, an instance of a nested model, and a `Decimal` the JSON
+  Schema validator matches by value.
+- Pydantic strictness is read field by field and model by model at every depth (`Field(strict=
+  False)`, `Strict(False)`, a lax model nested in a strict one). A pydantic `Enum` field, and a
+  model setting the reading does not know (`coerce_numbers_to_str`, the `str_` settings, an alias
+  generator), leave a proof unknown, naming it, and are still searched for a counterexample.
+- An integer past the range of a double, as a bound, a level, a divisor or a counterexample, and
+  an infinite bound are read exactly; an inclusion over them returns a verdict. A counterexample on
+  an integer field is an int where one exists, and the search tries again when the validators do
+  not confirm the solver's first candidate.
+- A record or text inclusion whose patterns hold a class escape or a word boundary (`\w`, `\d`,
+  `\b`) returns within a wall-clock backstop of 60 seconds, `unknown` when the backstop stops it or
+  the process deciding it crashes, on platforms that can fork a process.
 
 ## 0.4.2
 

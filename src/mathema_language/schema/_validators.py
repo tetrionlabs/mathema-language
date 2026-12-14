@@ -39,9 +39,6 @@ _EQUALITY = {"jsonschema": JSON_EQUALITY, "pydantic": PYTHON_EQUALITY,
              "plain": PYTHON_EQUALITY, "attribute": PYTHON_EQUALITY,
              "argparse": PYTHON_EQUALITY}
 
-#: the neutral types whose input pydantic reads the same in lax and strict mode
-_UNCONVERTED = {"categorical", "string"}
-
 #: the JSON Schema keywords that, on the object schema itself, narrow the record as a whole
 _ROOT_VALUE_KEYWORDS = ("const", "enum")
 
@@ -55,6 +52,19 @@ def equality(ecosystem: str) -> str:
     return _EQUALITY.get(ecosystem, PYTHON_EQUALITY)
 
 
+#: the most equal lists `equal_values` lists for one list level
+_MOST_LISTS = 64
+
+
+def _as_float(value: int) -> float | None:
+    """The float exactly equal to the int `value`, or None when no double is."""
+    try:
+        f = float(value)
+    except OverflowError:
+        return None
+    return f if f == value else None
+
+
 def equal_values(value: Any, how: str) -> tuple[Any, ...]:
     """Intent:
         Returns one value of each kind (bool, int, float, text, null, list) that `how`
@@ -62,34 +72,42 @@ def equal_values(value: Any, how: str) -> tuple[Any, ...]:
 
         Under both, a whole float and the int of its value are equal (`1` and `1.0`), and a
         float is listed only where it is exactly that int. Under Python's `==` a bool equals the
-        number of its value too (`True`, `1`, `1.0`).
+        number of its value too (`True`, `1`, `1.0`). A list equals each list of the same length
+        whose items equal its own, item by item.
 
     Raises:
         NotListed: `value` is NaN, which equals nothing (not even itself, though a container
-            holding the very same NaN object matches it by identity), a mapping, or a list
-            holding a number or a bool, whose equal lists have other items too.
+            holding the very same NaN object matches it by identity), a mapping, or a list with
+            more than `_MOST_LISTS` equal lists.
     """
     if value is None or isinstance(value, str):
         return (value,)
     if isinstance(value, (list, tuple)):
-        if all(v is None or isinstance(v, str) for v in value):
-            return (list(value),)
-        raise NotListed(f"the list {value!r}, equal to other lists of numbers")
+        import itertools
+        choices = [equal_values(v, how) for v in value]
+        count = 1
+        for c in choices:
+            count *= len(c)
+        if count > _MOST_LISTS:
+            raise NotListed(f"the list {value!r}, equal to more than {_MOST_LISTS} lists")
+        return tuple(list(combo) for combo in itertools.product(*choices))
     if isinstance(value, bool):
         return (value, int(value), float(value)) if how == PYTHON_EQUALITY else (value,)
     if isinstance(value, float) and math.isnan(value):
         raise NotListed("NaN, which equals no value")
+    if isinstance(value, float) and math.isinf(value):
+        return (value,)
     if isinstance(value, (int, float)):
         out: list[Any] = []
         if how == PYTHON_EQUALITY and value in (0, 1):
             out.append(bool(value))
-        if isinstance(value, float) and value.is_integer():
-            out.append(int(value))
-        elif isinstance(value, int):
-            out.append(value)
-        if not isinstance(value, float) and float(value) == value:
-            out.append(float(value))
-        elif isinstance(value, float):
+        whole = int(value) if isinstance(value, float) and value.is_integer() else value
+        if isinstance(whole, int):
+            out.append(whole)
+            f = _as_float(whole)
+            if f is not None:
+                out.append(f)
+        else:
             out.append(value)
         return tuple(out)
     raise NotListed(f"the value {value!r}")
@@ -111,7 +129,7 @@ def float_multiple_is_exact(divisor: int) -> bool:
     """Whether `multipleOf: divisor` checked on a float, in float arithmetic, is exact: it is
     while the divisor is a double (`abs(divisor) <= 2**53`, or a power of two past it), since
     a float remainder by a double is exact."""
-    return float(divisor) == divisor
+    return _as_float(divisor) is not None
 
 
 def other_dialect(schema: Any) -> str | None:
@@ -137,46 +155,63 @@ def root_value_keywords(schema: Any) -> list[str]:
     return [k for k in _ROOT_VALUE_KEYWORDS if k in schema]
 
 
+#: the pydantic model settings the reading knows: each is read (`strict`, `extra`,
+#: `regex_engine`) or leaves what a model accepts as it is; any other is not read
+_READ_SETTINGS = frozenset({
+    "strict", "extra", "regex_engine", "title", "frozen", "use_enum_values",
+    "arbitrary_types_allowed", "protected_namespaces", "json_schema_extra",
+    "json_schema_mode_override", "json_schema_serialization_defaults_required", "defer_build",
+    "ser_json_bytes", "ser_json_inf_nan", "ser_json_temporal", "ser_json_timedelta",
+    "serialize_by_alias", "hide_input_in_errors", "loc_by_alias", "validation_error_cause",
+    "cache_strings", "model_title_generator", "field_title_generator", "use_attribute_docstrings",
+    "plugin_settings", "schema_generator", "json_encoders", "ignored_types", "validate_return",
+    "polymorphic_serialization", "validate_assignment",
+})
+
+#: the neutral types whose input lax mode converts under JSON input too (`"1"` for an int);
+#: text, a level and a nested record are read alike in both modes from JSON
+_KEPT_FROM_JSON = {"string", "categorical", "struct"}
+
+
 def _strict(model: Any) -> bool:
     return (getattr(model, "model_config", None) or {}).get("strict") is True
 
 
-def converts(fields: Any) -> bool:
-    """Whether a lax pydantic model with these neutral fields converts some input: it does for
-    any field that is not text, at any depth."""
-    for f in fields or ():
-        t = f.type
-        if t.base == "struct":
-            if converts(t.fields):
-                return True
-        elif t.base == "list":
-            if t.item is not None and (t.item.base != "string" or
-                                       converts(getattr(t.item, "fields", None))):
-                return True
-        elif t.base != "string":
-            return True
-    return False
+def unread_settings(model: Any) -> list[str]:
+    """The settings of a pydantic model's config that the reading does not know."""
+    return sorted(set(getattr(model, "model_config", None) or {}) - _READ_SETTINGS)
 
 
-def converting_model(branches: Any) -> str | None:
-    """Intent:
-        Names the first of `branches` (record languages) that is a pydantic model in lax mode
-        with a field that is not text, at any depth, or returns None: such a model admits input
-        of other kinds (the text "1" for an int) by converting it.
-    """
-    for b in branches:
-        if b.ecosystem.name == "pydantic" and not _strict(b.ecosystem.model) \
-                and converts(b.schema.fields):
-            return str(b.name)
+def field_strict(info: Any) -> bool | None:
+    """Whether a pydantic field marks itself strict (`Field(strict=...)`, `Strict(...)`, a
+    `StringConstraints(strict=...)`), or None when it leaves that to its model."""
+    for marker in getattr(info, "metadata", ()) or ():
+        strict = getattr(marker, "strict", None)
+        if isinstance(strict, bool):
+            return strict
     return None
 
 
-def _conversions(model: Any, fields: Any, prefix: tuple[str, ...] = (),
-                 seen: Any = None) -> dict[tuple[str, ...], tuple[Any, ...]]:
+def enum_type(annotation: Any) -> str | None:
+    """The name of an `Enum` class an annotation holds, itself or inside a union, an optional,
+    a list or another generic, or None."""
+    import enum
+    import typing
+    if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
+        return annotation.__name__
+    for arg in typing.get_args(annotation):
+        found = enum_type(arg)
+        if found:
+            return found
+    return None
+
+
+def _readings(model: Any, fields: Any, prefix: tuple[str, ...] = (),
+              seen: Any = None) -> dict[tuple[str, ...], tuple[Any, ...]]:
     """Intent:
-        Returns, for each field of a pydantic model at any depth, what decides how lax mode
-        converts its input: the field's neutral type, its items' type, and whether its model is
-        strict.
+        Returns, for each field of a pydantic model at any depth, what decides how pydantic
+        reads its input: the field's neutral type and its items' type, whether the field is
+        strict (its own marker, else its model's setting), and the model class it holds, if any.
     """
     seen = set() if seen is None else seen
     out: dict[tuple[str, ...], tuple[Any, ...]] = {}
@@ -188,24 +223,49 @@ def _conversions(model: Any, fields: Any, prefix: tuple[str, ...] = (),
     for f in fields or ():
         path = (*prefix, f.name)
         item = f.type.item
-        # a level is matched by `==` in either mode, and text is not converted in either
-        bases = {f.type.base, item.base if item is not None else None} - {None}
-        strict = _strict(model) if bases - _UNCONVERTED else None
-        out[path] = (f.type.base, item.base if item is not None else None, strict)
-        inner = f.type.fields or (item.fields if item is not None else None)
         info = infos.get(f.name)
+        own = field_strict(info) if info is not None else None
+        strict = own if own is not None else _strict(model)
         nested = _pydantic_models(getattr(info, "annotation", None)) if info is not None else []
+        out[path] = (f.type.base, item.base if item is not None else None, strict,
+                     nested[0] if nested else None)
+        inner = f.type.fields or (item.fields if item is not None else None)
         if inner and nested:
-            out.update(_conversions(nested[0], inner, path, seen))
+            out.update(_readings(nested[0], inner, path, seen))
     return out
+
+
+def _converts_from_json(read: tuple[Any, ...]) -> bool:
+    """Whether a lax field converts some JSON input: one that is not text, a level or a record,
+    or a list of such items."""
+    base, item, strict, _ = read
+    if strict:
+        return False
+    if base == "list":
+        return item is not None and item not in _KEPT_FROM_JSON
+    return base not in _KEPT_FROM_JSON
+
+
+def converting_model(branches: Any) -> str | None:
+    """Intent:
+        Names the first of `branches` (record languages) that is a pydantic model with a lax
+        field, at any depth, that converts input of another kind (the text "1" for an int), or
+        returns None.
+    """
+    for b in branches:
+        if b.ecosystem.name == "pydantic" and any(
+                _converts_from_json(r)
+                for r in _readings(b.ecosystem.model, b.schema.fields).values()):
+            return str(b.name)
+    return None
 
 
 def conversion_unread(older: Any, newer: Any) -> str | None:
     """Intent:
         Names why the lax conversion of an `older` shape is not matched by the validation of
         `newer` (both lists of record languages), or returns None when `older` converts nothing
-        or every `newer` shape is a pydantic model that converts each field they share the same
-        way: the same type, in lax mode, at every depth.
+        or every `newer` shape is a pydantic model that reads each field `older` converts the
+        same way: the same type, lax, at the same depth.
     """
     name = converting_model(older)
     if name is None:
@@ -214,14 +274,79 @@ def conversion_unread(older: Any, newer: Any) -> str | None:
         return (f"{name} converts its input to its field types (pydantic's lax mode), which the "
                 "encoding does not read against another library's validation")
     for o in older:
-        if o.ecosystem.name != "pydantic" or _strict(o.ecosystem.model):
+        if o.ecosystem.name != "pydantic":
             continue
-        mine = _conversions(o.ecosystem.model, o.schema.fields)
+        mine = _readings(o.ecosystem.model, o.schema.fields)
         for n in newer:
-            theirs = _conversions(n.ecosystem.model, n.schema.fields)
-            for path in mine.keys() & theirs.keys():
-                if mine[path] != theirs[path]:
+            theirs = _readings(n.ecosystem.model, n.schema.fields)
+            for path, read in mine.items():
+                if _converts_from_json(read) and path in theirs \
+                        and theirs[path][:3] != read[:3]:
                     return (f"{name} converts its input to its field types (pydantic's lax "
                             f"mode), and {n.name} converts .{'.'.join(path)} otherwise, by "
                             "another type or strictly")
+    return None
+
+
+def _neutral(fields: Any, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
+    """Every neutral field at any depth of a record's fields, by path."""
+    out: dict[tuple[str, ...], Any] = {}
+    for f in fields or ():
+        path = (*prefix, f.name)
+        out[path] = f
+        if f.type.base == "struct":
+            out.update(_neutral(f.type.fields, path))
+    return out
+
+
+def _numeric_levels(f: Any) -> bool:
+    """Whether a field is matched by equality to a level that is a number (not a bool)."""
+    from .model import NO_DEFAULT
+    c = f.constraints
+    levels = [*(f.type.levels or ()), *(c.enum or ()),
+              *([c.const] if c.const is not NO_DEFAULT else [])]
+    return any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in levels)
+
+
+def _admits_other_numbers(ecosystem: str, f: Any) -> bool:
+    """Whether a field admits a number of another Python type (`Decimal`, `Fraction`) by its
+    value: a JSON Schema `number`, or a level matched by equality, in JSON Schema or pydantic."""
+    if ecosystem == "jsonschema" and f.type.base == "float":
+        return True
+    return ecosystem in ("jsonschema", "pydantic") and _numeric_levels(f)
+
+
+def python_input_unread(older: Any, newer: Any) -> str | None:
+    """Intent:
+        Names a value Python input gives `older` (a list of record languages) that JSON input
+        never holds and `newer` may read otherwise, or returns None when the two inputs agree:
+        bytes for a lax pydantic text field and a tuple for a lax list (lax mode converts
+        both), an instance of a nested pydantic model, and a number of another Python type
+        (`Decimal(1)`) that JSON Schema matches by value.
+    """
+    shapes = {id(n): _neutral(n.schema.fields) for n in newer}
+    reads = {id(n): _readings(n.ecosystem.model, n.schema.fields)
+             for n in newer if n.ecosystem.name == "pydantic"}
+    for o in older:
+        at = lambda path: ".".join(path)  # noqa: E731
+        if o.ecosystem.name == "pydantic":
+            for path, read in _readings(o.ecosystem.model, o.schema.fields).items():
+                base, _, strict, model = read
+                same = all(reads.get(id(n), {}).get(path) == read for n in newer)
+                if not strict and base in ("string", "list") and not same:
+                    what = "bytes for the text" if base == "string" else "a tuple for the list"
+                    return (f"under Python input, {o.name} admits {what} .{at(path)} in lax "
+                            "mode, which JSON input never holds")
+                if model is not None and not same:
+                    return (f"under Python input, {o.name} admits an instance of "
+                            f"{model.__name__} at .{at(path)}, which JSON input never holds")
+        for path, f in _neutral(o.schema.fields).items():
+            if not _admits_other_numbers(o.ecosystem.name, f):
+                continue
+            for n in newer:
+                g = shapes[id(n)].get(path)
+                if g is not None and not _admits_other_numbers(n.ecosystem.name, g):
+                    return (f"under Python input, {o.name} admits a number of another type "
+                            f"(Decimal(1)) at .{at(path)} by its value, which JSON input "
+                            f"never holds and {n.name} reads otherwise")
     return None

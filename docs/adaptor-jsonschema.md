@@ -30,15 +30,15 @@ tested at 4.22 and at the latest release.
 | `minLength`, `maxLength`, `minItems`, `maxItems` | `min_len`, `max_len` | |
 | `pattern` | `regex` | |
 | `enum`, `const`, `multipleOf`, `default` | the matching constraint | an `enum` with no `type` is a categorical |
+| `anyOf`, `oneOf` with a `"null"` branch | nullable | other unions read as `any` |
+| a nested `object` | a struct | |
+| `$ref` | refused | inline the definition |
+| `format` | not read | the validator decides it when a format checker is configured |
 
 An inclusion reads the validator's own numbers and equality: an
 `integer` admits a whole float (`1.0`), a `number` admits NaN however
 it is bounded, and an `enum` or `const` matches `1` and `1.0` alike but
 never `true`.
-| `anyOf`, `oneOf` with a `"null"` branch | nullable | other unions read as `any` |
-| a nested `object` | a struct | |
-| `$ref` | refused | inline the definition |
-| `format` | not read | the validator decides it when a format checker is configured |
 
 ## A worked claim
 
