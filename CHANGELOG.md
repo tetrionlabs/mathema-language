@@ -3,6 +3,12 @@
 Notable changes to mathema-language are recorded here from its first
 release onward.
 
+## Unreleased
+
+- Supports sympy 1.12 to 1.14 (`sympy>=1.12,<1.15`) and, through the `smt` extra, z3-solver
+  4.12 to 5.4 (`z3-solver>=4.12,<5.5`), the releases its test suite is run on. A later release
+  is admitted once it passes the same suite with the same verdicts.
+
 ## 0.4.2
 
 For mathema 0.6.6.2 (`mathema>=0.6.6.2,<0.7`).

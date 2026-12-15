@@ -30,8 +30,12 @@ classifiers = [
 ]
 # 0.6.1 is the first mathema with the language grammar and the
 # languages, families and sampling seams; the grammar surface moves on
-# minor releases, so the range stops before the next one
-dependencies = ["mathema>=0.6.6.2,<0.7"]
+# minor releases, so the range stops before the next one.
+# sympy, which the structural induction route simplifies with, is
+# bounded to the minor releases the test suite has been run on, 1.12 to
+# 1.14, as mathema bounds it. A bound here is raised once the dependency
+# canary passes on the new release and the verdicts are unchanged on it.
+dependencies = ["mathema>=0.6.6.2,<0.7", "sympy>=1.12,<1.15"]
 
 [project.optional-dependencies]
 pydantic = ["pydantic>=2.0"]
@@ -40,7 +44,12 @@ sqlalchemy = ["sqlalchemy>=2.0"]
 django = ["django>=4.2"]
 yaml = ["ruamel.yaml>=0.18"]
 toml = ["tomli>=1.1; python_version < '3.11'"]
-smt = ["mathema[smt]>=0.6.6.2,<0.7"]
+# z3-solver decides the regular-language and record inclusions. It is
+# bounded here as well as through mathema to the releases the test suite
+# has been run on, 4.12 to 5.4: what z3 decides, and whether it stays
+# inside its timeout and resource limit, can change between releases.
+# Raised by the same rule as sympy above.
+smt = ["mathema[smt]>=0.6.6.2,<0.7", "z3-solver>=4.12,<5.5"]
 all = ["mathema-language[pydantic,jsonschema,sqlalchemy,django,yaml,toml,smt]"]
 docs = [
     "django==6.1.1; python_version >= '3.12'",
