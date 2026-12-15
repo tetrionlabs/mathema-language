@@ -118,11 +118,14 @@ class _InclusionResult:
     bound that were run through both validations, and holds the first
     one `older` admits and `newer` refuses, if any. Between pattern
     languages the witness is a string, and `proven` and `falsified` read
-    as each call states."""
+    as each call states. `premise` names what a record verdict ranges
+    over: parsed JSON values unless a language names another input
+    (`schema._validators.JSON_VALUES_PREMISE`, :draft)."""
     verdict: str
     reason: str = ""
     witness: Any = None
     float_line: list[str] = field(default_factory=list)
+    premise: str = ""
 
     def __str__(self) -> str:
         if self.verdict == "falsified":
@@ -1927,9 +1930,14 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
     mixed = _record_beside_value(older, newer)
     if mixed:
         declined.append(mixed)
-    python_input = _validators.python_input_unread(_branches(older), _branches(newer))
-    if python_input:
-        declined.append(python_input)
+    # over parsed JSON values a value only Python input gives (bytes, a tuple, a Decimal) is
+    # no member; a language over Python objects reads those too
+    over = {_validators.input_of(language) for language in (older, newer)}
+    if _validators.PYTHON_OBJECTS in over:
+        python_input = _validators.python_input_unread(_branches(older), _branches(newer))
+        if python_input:
+            declined.append(python_input)
+    premise = _validators.JSON_VALUES_PREMISE if over == {_validators.JSON_VALUES} else ""
     enc = MembershipEncoding(z3)
     enc.decimal_scale = _decimal_scale(older, newer)
     names = list(dict.fromkeys([*field_names(older), *field_names(newer)]))
@@ -1978,12 +1986,16 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
     if answer == z3.unsat:
         base = _a_member(older)
         tried, edge = _float_line(older, newer, base)
+        if edge is not None and premise and not _validators.parsed_json(edge):
+            return _InclusionResult("unknown", f"the counterexample {edge!r} at a float bound's "
+                                    "neighbouring double holds a value parsed JSON never does",
+                                    float_line=tried)
         if edge is not None:
             return _InclusionResult("falsified", "at a float bound's neighbouring double, "
                                    f"{older.name} admits it and {newer.name} refuses it",
-                                   edge, tried)
+                                   edge, tried, premise=premise)
         return _InclusionResult("proven", f"every record {older.name} admits, {newer.name} admits",
-                               float_line=tried)
+                               float_line=tried, premise=premise)
     def read(model: Any) -> dict[str, Any]:
         found: dict[str, Any] = {}
         for name in names:
@@ -2015,17 +2027,42 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         held = [enc.var(n) == first.eval(enc.var(n), model_completion=True)
                 for n in names if not isinstance(values.get(n), str)]
         values = _most_readable(enc, solver, [*kept, *held], names, values, read, confirmed)
+        if premise:
+            parsed = _parsed_json(values, confirmed)
+            if parsed is None:
+                return _InclusionResult("unknown", f"the counterexample {values!r} holds a value "
+                                        "parsed JSON never does, and no JSON form of it is "
+                                        "confirmed")
+            values = parsed
         # the witness is nested by the shape of `older` that admits it, since two shapes may
         # read one name as a scalar and as a record
         shape = next((b for b in _branches(older) if _judged(b, values) is True), older)
         return _InclusionResult("falsified", f"{older.name} admits it and {newer.name} refuses it",
-                               _nest(shape, values))
+                               _nest(shape, values), premise=premise)
     if declined:
         return _InclusionResult("unknown", f"proof declined: {declined[0]}; the solver's candidate "
                                 f"{values!r} was not confirmed by the validations")
     return _InclusionResult("unknown", f"z3 offered {values!r}, which the validations do not "
                            f"confirm ({older.name} must admit it and {newer.name} refuse it); "
                            "this is a gap in the encoding")
+
+
+def _parsed_json(values: dict[str, Any], confirmed: Any) -> dict[str, Any] | None:
+    """Intent:
+        Returns `values` (keyed by field name) with each field that is not a parsed JSON value
+        replaced by a JSON form of it (`schema._validators.as_parsed_json`), the first such
+        record `confirmed` accepts, or None when none is.
+    """
+    import itertools
+    names = [n for n, v in values.items() if not _validators.parsed_json(v)]
+    if not names:
+        return values
+    forms = [_validators.as_parsed_json(values[n]) for n in names]
+    for combo in itertools.islice(itertools.product(*forms), 64):
+        candidate = {**values, **dict(zip(names, combo, strict=True))}
+        if confirmed(candidate):
+            return candidate
+    return None
 
 
 #: the candidates a search tries before it gives up on confirming one, one more than the kinds

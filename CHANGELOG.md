@@ -15,10 +15,9 @@ release onward.
   nested record on one side and another kind of value on the other (each still searched for a
   counterexample); and for a pydantic model in lax mode against a model that converts a
   shared field otherwise, by another type or strictly.
-- A record inclusion is proven only where it holds for a record given as JSON and as Python
-  objects; otherwise it is unknown, naming the Python input that breaks it: bytes for a lax
-  pydantic `str`, a tuple for a lax `list`, an instance of a nested model, and a `Decimal` the JSON
-  Schema validator matches by value.
+- A record language ranges over parsed JSON values (what `json.loads` returns, handed to the
+  validator). A record inclusion's verdict carries that premise, and every counterexample is such
+  a value: a decimal is reported as the JSON number or text a library reads it from.
 - Pydantic strictness is read field by field and model by model at every depth (`Field(strict=
   False)`, `Strict(False)`, a lax model nested in a strict one). A pydantic `Enum` field, and a
   model setting the reading does not know (`coerce_numbers_to_str`, the `str_` settings, an alias

@@ -26,6 +26,7 @@ def _obj(prop):
 
 
 class Inner(BaseModel):
+    model_config = STRICT
     y: int
 
 

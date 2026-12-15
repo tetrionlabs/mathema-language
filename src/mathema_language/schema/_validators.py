@@ -52,6 +52,58 @@ def equality(ecosystem: str) -> str:
     return _EQUALITY.get(ecosystem, PYTHON_EQUALITY)
 
 
+#: what a record language ranges over unless it is named otherwise: the values `json.loads`
+#: returns, handed to the validator (`L[pkg.Model]` is `L[pkg.Model:jsonv]`) :draft
+JSON_VALUES = "jsonv"
+
+#: a record language over any Python object, as the validator receives it (`:python`) :draft
+PYTHON_OBJECTS = "python"
+
+#: the premise every verdict over parsed JSON values rests on :draft
+JSON_VALUES_PREMISE = "over parsed JSON values (the default input)"
+
+
+def input_of(language: Any) -> str:
+    """What a record language ranges over: `JSON_VALUES` unless it names another input."""
+    return getattr(language, "input", None) or JSON_VALUES
+
+
+def parsed_json(value: Any) -> bool:
+    """Whether `value` is something `json.loads` returns: null, a bool, an int, a float (NaN and
+    the infinities included, as Python's `json` reads them), text, a list or a mapping with text
+    keys, of such values at any depth."""
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and parsed_json(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(parsed_json(v) for v in value)
+    return value is None or isinstance(value, (bool, int, float, str))
+
+
+def as_parsed_json(value: Any) -> list[Any]:
+    """Intent:
+        Returns the parsed JSON values that may stand for `value` in a counterexample: itself
+        when it is one, else, for a `Decimal`, the int of its value when it is whole, the float
+        exactly equal to it, and its text, the forms JSON gives a number a library reads as a
+        decimal. Each must be confirmed again by the validators.
+    """
+    import decimal
+    if parsed_json(value):
+        return [value]
+    if isinstance(value, decimal.Decimal) and value.is_finite():
+        out: list[Any] = []
+        if value == value.to_integral_value():
+            out.append(int(value))
+        try:
+            f = float(value)
+        except OverflowError:
+            f = None
+        if f is not None and decimal.Decimal(f) == value:
+            out.append(f)
+        out.append(str(value))
+        return out
+    return []
+
+
 #: the most equal lists `equal_values` lists for one list level
 _MOST_LISTS = 64
 
@@ -318,8 +370,9 @@ def _admits_other_numbers(ecosystem: str, f: Any) -> bool:
 
 def python_input_unread(older: Any, newer: Any) -> str | None:
     """Intent:
-        Names a value Python input gives `older` (a list of record languages) that JSON input
-        never holds and `newer` may read otherwise, or returns None when the two inputs agree:
+        For a language over Python objects (`PYTHON_OBJECTS`), names a value Python input gives
+        `older` (a list of record languages) that parsed JSON never holds and `newer` may read
+        otherwise, or returns None when the two inputs agree:
         bytes for a lax pydantic text field and a tuple for a lax list (lax mode converts
         both), an instance of a nested pydantic model, and a number of another Python type
         (`Decimal(1)`) that JSON Schema matches by value.
