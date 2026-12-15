@@ -59,6 +59,11 @@ JSON_VALUES = "jsonv"
 #: a record language over any Python object, as the validator receives it (`:python`) :draft
 PYTHON_OBJECTS = "python"
 
+#: the libraries whose records are JSON documents, so that a language of theirs ranges over
+#: parsed JSON values by default; a dataclass, an argparse namespace or a plain record holds
+#: Python objects
+JSON_DOCUMENT_LIBRARIES = frozenset({"jsonschema", "pydantic"})
+
 #: the premise every verdict over parsed JSON values rests on :draft
 JSON_VALUES_PREMISE = "over parsed JSON values (the default input)"
 

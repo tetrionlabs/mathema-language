@@ -1937,7 +1937,11 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         python_input = _validators.python_input_unread(_branches(older), _branches(newer))
         if python_input:
             declined.append(python_input)
-    premise = _validators.JSON_VALUES_PREMISE if over == {_validators.JSON_VALUES} else ""
+    # the premise and a JSON counterexample hold where both sides validate JSON documents
+    documents = all(b.ecosystem.name in _validators.JSON_DOCUMENT_LIBRARIES
+                    for language in (older, newer) for b in _branches(language))
+    premise = _validators.JSON_VALUES_PREMISE \
+        if documents and over == {_validators.JSON_VALUES} else ""
     enc = MembershipEncoding(z3)
     enc.decimal_scale = _decimal_scale(older, newer)
     names = list(dict.fromkeys([*field_names(older), *field_names(newer)]))
