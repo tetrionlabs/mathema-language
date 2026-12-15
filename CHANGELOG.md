@@ -16,9 +16,17 @@ release onward.
   counterexample); and for a pydantic model in lax mode against a model that converts a
   shared field otherwise, by another type or strictly.
 - A JSON Schema or pydantic record language ranges over parsed JSON values (what `json.loads`
-  returns, handed to the validator). An inclusion between such languages carries that premise in
-  its verdict, and every counterexample it reports is such a value: a decimal is reported as the
-  JSON number or text a library reads it from.
+  returns, handed to the validator); a dataclass, plain record or argparse language ranges over
+  Python objects. Every record inclusion says in its verdict what it was decided over: parsed
+  JSON values when both sides range over them, and Python objects when either side does, where a
+  value only Python input gives (bytes, a tuple, a `Decimal` matched by value) can break it.
+  Over parsed JSON values every counterexample is such a value, a decimal reported as the JSON
+  number or text a library reads it from, and a strict pydantic field of a type JSON never
+  yields (`Decimal`, `UUID`, a date, a tuple) admits nothing.
+- Validation a pydantic model writes for itself (`model_post_init`, a model validator in any
+  mode, a `__get_pydantic_core_schema__` of its own, typed `__pydantic_extra__`), and a field
+  setting that changes what a field accepts (`validate_default=True`, a `discriminator`), leave
+  an inclusion unknown, naming it.
 - Pydantic strictness is read field by field and model by model at every depth (`Field(strict=
   False)`, `Strict(False)`, a lax model nested in a strict one). A pydantic `Enum` field, and a
   model setting the reading does not know (`coerce_numbers_to_str`, the `str_` settings, an alias
