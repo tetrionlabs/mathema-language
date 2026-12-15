@@ -56,8 +56,8 @@ def equality(ecosystem: str) -> str:
 #: returns, handed to the validator (`L[pkg.Model]` is `L[pkg.Model:jsonv]`) :draft
 JSON_VALUES = "jsonv"
 
-#: a record language over any Python object, as the validator receives it (`:python`) :draft
-PYTHON_OBJECTS = "python"
+#: a record language over any Python object, as the validator receives it (`:pyobj`) :draft
+PYTHON_OBJECTS = "pyobj"
 
 #: the libraries whose records are JSON documents, so that a language of theirs ranges over
 #: parsed JSON values by default; a dataclass, an argparse namespace or a plain record holds
