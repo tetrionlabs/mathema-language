@@ -3,6 +3,42 @@
 Notable changes to mathema-language are recorded here from its first
 release onward.
 
+## Unreleased
+
+- Record inclusion reads each library's own equality and numbers: a JSON Schema `integer` admits
+  a whole float (`1.0`), a JSON Schema `number` admits NaN past every bound, an `enum` or `const`
+  matches `1` and `1.0` alike and a boolean only by a boolean, and a pydantic `Literal[1]` admits
+  `True` and `1.0` in either mode.
+- A record inclusion is proven only where the reading is exact. It is unknown, naming the reason,
+  for a JSON Schema whose `$schema` names a dialect other than draft 2020-12; for a `const` or
+  `enum` on the object schema itself, an integer `multipleOf` past 2**53, and a field that is a
+  nested record on one side and another kind of value on the other (each still searched for a
+  counterexample); and for a pydantic model in lax mode against a model that converts a
+  shared field otherwise, by another type or strictly.
+- A JSON Schema or pydantic record language ranges over parsed JSON values (what `json.loads`
+  returns, handed to the validator); a dataclass, plain record or argparse language ranges over
+  Python objects. Every record inclusion says in its verdict what it was decided over: parsed
+  JSON values when both sides range over them, and Python objects when either side does, where a
+  value only Python input gives (bytes, a tuple, a `Decimal` matched by value) can break it.
+  Over parsed JSON values every counterexample is such a value, a decimal reported as the JSON
+  number or text a library reads it from, and a strict pydantic field of a type JSON never
+  yields (`Decimal`, `UUID`, a date, a tuple) admits nothing.
+- Validation a pydantic model writes for itself (`model_post_init`, a model validator in any
+  mode, a `__get_pydantic_core_schema__` of its own, typed `__pydantic_extra__`), and a field
+  setting that changes what a field accepts (`validate_default=True`, a `discriminator`), leave
+  an inclusion unknown, naming it.
+- Pydantic strictness is read field by field and model by model at every depth (`Field(strict=
+  False)`, `Strict(False)`, a lax model nested in a strict one). A pydantic `Enum` field, and a
+  model setting the reading does not know (`coerce_numbers_to_str`, the `str_` settings, an alias
+  generator), leave a proof unknown, naming it, and are still searched for a counterexample.
+- An integer past the range of a double, as a bound, a level, a divisor or a counterexample, and
+  an infinite bound are read exactly; an inclusion over them returns a verdict. A counterexample on
+  an integer field is an int where one exists, and the search tries again when the validators do
+  not confirm the solver's first candidate.
+- A record or text inclusion whose patterns hold a class escape or a word boundary (`\w`, `\d`,
+  `\b`) returns within a wall-clock backstop of 60 seconds, `unknown` when the backstop stops it or
+  the process deciding it crashes, on platforms that can fork a process.
+
 ## 0.4.2
 
 For mathema 0.6.6.2 (`mathema>=0.6.6.2,<0.7`).

@@ -9,7 +9,9 @@
 
 The JSON Schema adaptor reads a dict with `"type": "object"` and a
 `"properties"` mapping, and its members are dicts. Membership is the
-`jsonschema` package's validator for the schema's own draft, and the
+`jsonschema` package's draft 2020-12 validator, and an inclusion
+between schemas is unknown when one declares another dialect in
+`$schema`, which gives some keywords another meaning. The
 explanation path is the validator's `absolute_path`, so a nested field
 reads `.ship.city`. Deciding whether a dict is a schema needs no
 import; validating one does, so a schema with `jsonschema` not
@@ -32,6 +34,11 @@ tested at 4.22 and at the latest release.
 | a nested `object` | a struct | |
 | `$ref` | refused | inline the definition |
 | `format` | not read | the validator decides it when a format checker is configured |
+
+An inclusion reads the validator's own numbers and equality: an
+`integer` admits a whole float (`1.0`), a `number` admits NaN however
+it is bounded, and an `enum` or `const` matches `1` and `1.0` alike but
+never `true`.
 
 ## A worked claim
 
