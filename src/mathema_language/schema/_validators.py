@@ -68,9 +68,22 @@ JSON_DOCUMENT_LIBRARIES = frozenset({"jsonschema", "pydantic"})
 JSON_VALUES_PREMISE = "over parsed JSON values (the default input)"
 
 
+#: the premise of a verdict over Python objects, where either side ranges over them :draft
+PYTHON_OBJECTS_PREMISE = "over Python objects"
+
+
 def input_of(language: Any) -> str:
-    """What a record language ranges over: `JSON_VALUES` unless it names another input."""
-    return getattr(language, "input", None) or JSON_VALUES
+    """What a record language ranges over: the input it names, else parsed JSON values for a
+    JSON Schema or pydantic language and Python objects for any other (a dataclass, a plain
+    record, an argparse namespace)."""
+    named = getattr(language, "input", None)
+    if named:
+        return str(named)
+    branches = getattr(language, "branches", None) or [language]
+    if all(getattr(getattr(b, "ecosystem", None), "name", None) in JSON_DOCUMENT_LIBRARIES
+           for b in branches):
+        return JSON_VALUES
+    return PYTHON_OBJECTS
 
 
 def parsed_json(value: Any) -> bool:
@@ -234,6 +247,99 @@ def _strict(model: Any) -> bool:
     return (getattr(model, "model_config", None) or {}).get("strict") is True
 
 
+#: the pydantic field settings the reading knows: each is read (a default, an alias) or leaves
+#: what the field accepts as it is
+READ_FIELD_SETTINGS = frozenset({
+    "alias", "alias_priority", "validation_alias", "serialization_alias", "default",
+    "default_factory", "deprecated", "description", "examples", "exclude", "exclude_if",
+    "field_title_generator", "frozen", "json_schema_extra", "kw_only", "repr", "title",
+})
+
+#: the pydantic field settings that change what a field accepts and are not read, each with the
+#: value that leaves acceptance as it is
+DECLINED_FIELD_SETTINGS = {"validate_default": (None, False), "discriminator": (None,),
+                           "init": (None, True), "init_var": (None, False)}
+
+#: the types parsed JSON yields, which a strict field of the type can meet
+_JSON_TYPES = (bool, int, float, str, list, dict, type(None), object)
+
+
+def unread_field_settings(info: Any) -> list[str]:
+    """The settings of a pydantic field that change what it accepts and that the reading does
+    not read (`validate_default=True` checks a default the record leaves out)."""
+    return sorted(k for k, harmless in DECLINED_FIELD_SETTINGS.items()
+                  if getattr(info, k, None) not in harmless)
+
+
+def custom_validation(model: Any) -> str | None:
+    """Intent:
+        Names validation a pydantic model writes for itself, or returns None: a field or model
+        validator in any mode, a `model_post_init`, a `__get_pydantic_core_schema__` of its own,
+        or typed values for its other keys (`__pydantic_extra__: dict[str, T]`).
+    """
+    decorators = getattr(model, "__pydantic_decorators__", None)
+    if decorators is not None and (decorators.field_validators or decorators.model_validators):
+        return "a custom validator"
+    if getattr(model, "__pydantic_post_init__", None):
+        return "a model_post_init of its own"
+    from pydantic import BaseModel
+    own = getattr(model, "__get_pydantic_core_schema__", None)
+    if own is not None and getattr(own, "__func__", own) is not getattr(
+            BaseModel.__get_pydantic_core_schema__, "__func__", None):
+        return "a __get_pydantic_core_schema__ of its own"
+    for klass in getattr(model, "__mro__", ()):
+        if "__pydantic_extra__" in (getattr(klass, "__annotations__", None) or {}):
+            return "typed values for the keys no field names (__pydantic_extra__)"
+    return None
+
+
+def _leaves(annotation: Any) -> list[Any]:
+    """The classes an annotation is made of, through unions, optionals, `Annotated` and
+    generics, each generic's own class (`tuple` for `tuple[int, ...]`) among them."""
+    import typing
+    origin = typing.get_origin(annotation)
+    if origin is typing.Annotated:
+        return _leaves(typing.get_args(annotation)[0])
+    if origin is typing.Literal:
+        return []
+    out = [origin] if isinstance(origin, type) else []
+    if isinstance(annotation, type):
+        out.append(annotation)
+    for arg in typing.get_args(annotation):
+        out.extend(_leaves(arg))
+    return out
+
+
+def json_unmet(model: Any, fields: Any, prefix: tuple[str, ...] = (), seen: Any = None) -> str | None:
+    """Intent:
+        Names a strict field of a pydantic model, at any depth, of a type parsed JSON never
+        yields (a `Decimal`, a `UUID`, a date, bytes, a tuple, a set, an `Enum`), or returns
+        None: strict mode takes only an instance of such a type, so over parsed JSON values the
+        field admits nothing.
+    """
+    from pydantic import BaseModel
+    seen = set() if seen is None else seen
+    if id(model) in seen:
+        return None
+    seen = seen | {id(model)}
+    reads = _readings(model, fields)
+    infos = getattr(model, "model_fields", {}) or {}
+    for f in fields or ():
+        info = infos.get(f.name)
+        path = (*prefix, f.name)
+        if info is None:
+            continue
+        for leaf in _leaves(info.annotation):
+            if isinstance(leaf, type) and issubclass(leaf, BaseModel):
+                inner = f.type.fields or (f.type.item.fields if f.type.item is not None else None)
+                found = json_unmet(leaf, inner, path, seen)
+                if found:
+                    return found
+            elif reads.get((f.name,), (None, None, False))[2] and leaf not in _JSON_TYPES:
+                return f".{'.'.join(path)} of type {leaf.__name__}"
+    return None
+
+
 def unread_settings(model: Any) -> list[str]:
     """The settings of a pydantic model's config that the reading does not know."""
     return sorted(set(getattr(model, "model_config", None) or {}) - _READ_SETTINGS)
@@ -365,12 +471,30 @@ def _numeric_levels(f: Any) -> bool:
     return any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in levels)
 
 
+#: the ecosystems whose records are Python objects checked by mathema's own rules
+_OBJECT_RECORDS = frozenset({"plain", "attribute", "argparse"})
+
+
+def _other_numbers(ecosystem: str, f: Any) -> str | None:
+    """Intent:
+        Returns which numbers of another Python type a field admits by their value: `"any"`
+        (a `Decimal`, a `Fraction`, any number equal to what it admits: a JSON Schema `number`,
+        or a level matched by `==` in JSON Schema, pydantic or mathema's own records), `"decimal"`
+        (a `Decimal`, for a decimal field of mathema's own records), or None.
+    """
+    if ecosystem == "jsonschema" and f.type.base == "float":
+        return "any"
+    if ecosystem in ("jsonschema", "pydantic", *_OBJECT_RECORDS) and _numeric_levels(f):
+        return "any"
+    if ecosystem in _OBJECT_RECORDS and f.type.base == "decimal":
+        return "decimal"
+    return None
+
+
 def _admits_other_numbers(ecosystem: str, f: Any) -> bool:
     """Whether a field admits a number of another Python type (`Decimal`, `Fraction`) by its
-    value: a JSON Schema `number`, or a level matched by equality, in JSON Schema or pydantic."""
-    if ecosystem == "jsonschema" and f.type.base == "float":
-        return True
-    return ecosystem in ("jsonschema", "pydantic") and _numeric_levels(f)
+    value (`_other_numbers`)."""
+    return _other_numbers(ecosystem, f) is not None
 
 
 def python_input_unread(older: Any, newer: Any) -> str | None:
@@ -399,11 +523,13 @@ def python_input_unread(older: Any, newer: Any) -> str | None:
                     return (f"under Python input, {o.name} admits an instance of "
                             f"{model.__name__} at .{at(path)}, which JSON input never holds")
         for path, f in _neutral(o.schema.fields).items():
-            if not _admits_other_numbers(o.ecosystem.name, f):
+            mine = _other_numbers(o.ecosystem.name, f)
+            if mine is None:
                 continue
             for n in newer:
                 g = shapes[id(n)].get(path)
-                if g is not None and not _admits_other_numbers(n.ecosystem.name, g):
+                theirs = _other_numbers(n.ecosystem.name, g) if g is not None else "any"
+                if theirs is None or (mine == "any" and theirs == "decimal"):
                     return (f"under Python input, {o.name} admits a number of another type "
                             f"(Decimal(1)) at .{at(path)} by its value, which JSON input "
                             f"never holds and {n.name} reads otherwise")

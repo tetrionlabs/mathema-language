@@ -128,9 +128,10 @@ class _InclusionResult:
     premise: str = ""
 
     def __str__(self) -> str:
+        over = f" ({self.premise})" if self.premise else ""
         if self.verdict == "falsified":
-            return f"falsified   {self.witness}: {self.reason}"
-        return f"{self.verdict}   {self.reason}".rstrip()
+            return f"falsified   {self.witness}: {self.reason}{over}"
+        return f"{self.verdict}   {self.reason}{over}".rstrip()
 
 
 #: whether this process is a child a bounded decision runs in, where a decision runs directly
@@ -1264,9 +1265,9 @@ def untranslated(language: Any, shape: list[str] | None = None) -> str | None:
                 "precision with no scale, or a scale with no precision), which the encoding "
                 "does not read")
     if ecosystem.name == "pydantic":
-        decorators = getattr(ecosystem.model, "__pydantic_decorators__", None)
-        if decorators is not None and (decorators.field_validators or decorators.model_validators):
-            return f"{language.name}: a custom validator"
+        custom = _validators.custom_validation(ecosystem.model)
+        if custom:
+            return f"{language.name}: {custom}"
         unread = _unread_pydantic(ecosystem.model, schema, shape=shape)
         if unread:
             return f"{language.name}: {unread}"
@@ -1547,9 +1548,9 @@ def _unread_pydantic(model: Any, schema: Any, path: str = "", seen: Any = None,
         return None
     seen.add(model)
     if path:
-        decorators = getattr(model, "__pydantic_decorators__", None)
-        if decorators is not None and (decorators.field_validators or decorators.model_validators):
-            return f"a custom validator on {path}"
+        custom = _validators.custom_validation(model)
+        if custom:
+            return f"{custom} on {path}"
     if path and (getattr(model, "model_config", None) or {}).get("extra") is not None:
         return f"the extra setting of the model at {path}"
     for setting in _validators.unread_settings(model):
@@ -1564,6 +1565,11 @@ def _unread_pydantic(model: Any, schema: Any, path: str = "", seen: Any = None,
         for alias in (getattr(info, "alias", None), getattr(info, "validation_alias", None)):
             if alias is not None and alias != name:
                 return f"the alias {alias!r} of {at}, by which the model reads the field"
+        for setting in _validators.unread_field_settings(info):
+            unread_field = f"the field setting {setting!r} on {at}, which the reading does not read"
+            if shape is None:
+                return unread_field
+            shape.append(unread_field)
         from .schema.adaptors._hints import annotation_markers, flatten_markers
         own = [m for m in flatten_markers(tuple(getattr(info, "metadata", ()) or ()))
                if m is not None]
@@ -1931,17 +1937,25 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
     if mixed:
         declined.append(mixed)
     # over parsed JSON values a value only Python input gives (bytes, a tuple, a Decimal) is
-    # no member; a language over Python objects reads those too
+    # no member; parsed JSON values are Python objects, so where either side ranges over Python
+    # objects the relation is decided over them, values only Python input gives included
     over = {_validators.input_of(language) for language in (older, newer)}
-    if _validators.PYTHON_OBJECTS in over:
+    if over == {_validators.JSON_VALUES}:
+        premise = _validators.JSON_VALUES_PREMISE
+        for b in _branches(newer):
+            unmet = _validators.json_unmet(b.ecosystem.model, b.schema.fields) \
+                if b.ecosystem.name == "pydantic" else None
+            if unmet:
+                declined.append(f"the strict field {unmet}, which no parsed JSON value meets")
+    else:
+        premise = _validators.PYTHON_OBJECTS_PREMISE
         python_input = _validators.python_input_unread(_branches(older), _branches(newer))
         if python_input:
             declined.append(python_input)
-    # the premise and a JSON counterexample hold where both sides validate JSON documents
-    documents = all(b.ecosystem.name in _validators.JSON_DOCUMENT_LIBRARIES
-                    for language in (older, newer) for b in _branches(language))
-    premise = _validators.JSON_VALUES_PREMISE \
-        if documents and over == {_validators.JSON_VALUES} else ""
+
+    def result(*args: Any, **kwargs: Any) -> _InclusionResult:
+        return _InclusionResult(*args, premise=premise, **kwargs)
+
     enc = MembershipEncoding(z3)
     enc.decimal_scale = _decimal_scale(older, newer)
     names = list(dict.fromkeys([*field_names(older), *field_names(newer)]))
@@ -1956,7 +1970,7 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         m_older = enc.language(older, names, "older")
         m_newer = enc.language(newer, names, "newer")
     except Untranslated as e:
-        return _InclusionResult("unknown", f"not translated: {e}")
+        return result("unknown", f"not translated: {e}")
     solver = z3.Solver()
     solver.set("timeout", timeout_ms)
     solver.add(m_older, z3.Not(m_newer))
@@ -1982,24 +1996,25 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
 
     answer, kept = search()
     if answer == z3.unknown:
-        return _InclusionResult("unknown", f"z3 did not decide it ({solver.reason_unknown()})")
+        return result("unknown", f"z3 did not decide it ({solver.reason_unknown()})")
     declined += enc.proof_declined
     if answer == z3.unsat and declined:
-        return _InclusionResult("unknown", f"proof declined: {declined[0]}; searched for a "
+        return result("unknown", f"proof declined: {declined[0]}; searched for a "
                                 "counterexample and found none")
     if answer == z3.unsat:
         base = _a_member(older)
         tried, edge = _float_line(older, newer, base)
-        if edge is not None and premise and not _validators.parsed_json(edge):
-            return _InclusionResult("unknown", f"the counterexample {edge!r} at a float bound's "
+        if edge is not None and premise == _validators.JSON_VALUES_PREMISE \
+                and not _validators.parsed_json(edge):
+            return result("unknown", f"the counterexample {edge!r} at a float bound's "
                                     "neighbouring double holds a value parsed JSON never does",
                                     float_line=tried)
         if edge is not None:
-            return _InclusionResult("falsified", "at a float bound's neighbouring double, "
+            return result("falsified", "at a float bound's neighbouring double, "
                                    f"{older.name} admits it and {newer.name} refuses it",
-                                   edge, tried, premise=premise)
-        return _InclusionResult("proven", f"every record {older.name} admits, {newer.name} admits",
-                               float_line=tried, premise=premise)
+                                   edge, tried)
+        return result("proven", f"every record {older.name} admits, {newer.name} admits",
+                               float_line=tried)
     def read(model: Any) -> dict[str, Any]:
         found: dict[str, Any] = {}
         for name in names:
@@ -2031,22 +2046,22 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         held = [enc.var(n) == first.eval(enc.var(n), model_completion=True)
                 for n in names if not isinstance(values.get(n), str)]
         values = _most_readable(enc, solver, [*kept, *held], names, values, read, confirmed)
-        if premise:
+        if premise == _validators.JSON_VALUES_PREMISE:
             parsed = _parsed_json(values, confirmed)
             if parsed is None:
-                return _InclusionResult("unknown", f"the counterexample {values!r} holds a value "
+                return result("unknown", f"the counterexample {values!r} holds a value "
                                         "parsed JSON never does, and no JSON form of it is "
                                         "confirmed")
             values = parsed
         # the witness is nested by the shape of `older` that admits it, since two shapes may
         # read one name as a scalar and as a record
         shape = next((b for b in _branches(older) if _judged(b, values) is True), older)
-        return _InclusionResult("falsified", f"{older.name} admits it and {newer.name} refuses it",
-                               _nest(shape, values), premise=premise)
+        return result("falsified", f"{older.name} admits it and {newer.name} refuses it",
+                               _nest(shape, values))
     if declined:
-        return _InclusionResult("unknown", f"proof declined: {declined[0]}; the solver's candidate "
+        return result("unknown", f"proof declined: {declined[0]}; the solver's candidate "
                                 f"{values!r} was not confirmed by the validations")
-    return _InclusionResult("unknown", f"z3 offered {values!r}, which the validations do not "
+    return result("unknown", f"z3 offered {values!r}, which the validations do not "
                            f"confirm ({older.name} must admit it and {newer.name} refuse it); "
                            "this is a gap in the encoding")
 
