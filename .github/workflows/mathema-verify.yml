@@ -98,6 +98,7 @@ jobs:
           git push origin "HEAD:refs/heads/${{ github.head_ref }}"
       - name: the claim-level delta since the base
         if: github.event_name == 'pull_request'
+        shell: bash
         run: |
           mathema review "origin/${{ github.base_ref }}" --root . --format json --output review.json
           python .github/scripts/review_gate.py review.json --junit review.xml | tee -a "$GITHUB_STEP_SUMMARY"
@@ -165,6 +166,7 @@ jobs:
           # 0.6.5 removes it; the flag keeps it on until this job moves to
           # mathema-ci
           MATHEMA_BADGES: "on"
+        shell: bash
         run: |
           mathema badges mathema_language --root . --out .mathema/badges --jobs 2
           # the implementation score goes to the log as well as the
