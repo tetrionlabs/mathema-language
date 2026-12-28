@@ -5,6 +5,8 @@ release onward.
 
 ## Unreleased
 
+- A pull request whose claim-level delta blocks fails the `mathema` workflow's review step, with
+  the gate's summary still written to the job.
 - Record inclusion reads each library's own equality and numbers: a JSON Schema `integer` admits
   a whole float (`1.0`), a JSON Schema `number` admits NaN past every bound, an `enum` or `const`
   matches `1` and `1.0` alike and a boolean only by a boolean, and a pydantic `Literal[1]` admits
