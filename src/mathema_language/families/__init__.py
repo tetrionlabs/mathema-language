@@ -150,14 +150,15 @@ def _string_params(fn: Any, facts: Any) -> set[str]:
 
 def _describe(value: str) -> str:
     """Intent:
-        Renders a member for a witness message: its repr, plus the Unicode name and category
-        for a single character, or a truncated repr and length for a string over 40 characters.
+        Renders a member for a witness message: its whole repr, a literal mathema reads back
+        to run the witness, plus the Unicode name and category for a single character, or the
+        length for a string over 40 characters.
     """
     if len(value) == 1:
         name = unicodedata.name(value, "unnamed")
         return f"{value!r} ({name}, category {unicodedata.category(value)})"
     if len(value) > 40:
-        return f"{value[:20]!r}... ({len(value)} characters)"
+        return f"{value!r} ({len(value)} characters)"
     return repr(value)
 
 
@@ -177,7 +178,8 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
 
     Notes:
         An exception type the body raises itself is treated as a rejection and not counted. A
-        crashing input is shrunk to a minimal witness that stays inside the language.
+        crashing input is shrunk to a minimal witness that stays inside the language; a
+        RecursionError's witness is that member repeated twice where it still overflows.
     """
 
     def probe(fn: Any, facts: Any, cj: Any, domain: dict[str, Any],
@@ -217,8 +219,14 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
             exc = crash_on(args, value)
             if exc is None:
                 return True
-            minimal = shrink(value, lambda s: crash_on(args, s) is not None
-                             and _contains(languages, s))
+            def crashes(s: Any) -> bool:
+                return crash_on(args, s) is not None and _contains(languages, s)
+
+            minimal = shrink(value, crashes)
+            # a recursion overflow depends on the depth the call starts at: the member twice
+            # over overflows from a shallower start too, as when mathema runs the witness again
+            if exc == "RecursionError" and isinstance(minimal, str) and crashes(minimal * 2):
+                minimal = minimal * 2
             return (f"{target} = {_describe(minimal)} (inside L[{names}]) "
                     f"raised {exc} on {_article(what)} hazard, an unguarded crash, "
                     f"not a declared rejection")
