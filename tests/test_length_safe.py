@@ -102,3 +102,19 @@ def test_a_recursion_witness_is_the_whole_member_and_overflows_from_any_depth(tm
     assert len(value) > sys.getrecursionlimit()
     with pytest.raises(RecursionError):
         mod.depth(value)
+
+
+def test_a_crash_only_past_the_rerun_literal_reads_unknown_with_its_length(tmp_path):
+    import re
+    mod = _load(tmp_path, '''
+        def deep(s: str) -> int:
+            """The length, counted by recursing once per chunk of 64 characters."""
+            if len(s) <= 64:
+                return len(s)
+            return deep(s[64:]) + 64
+    ''')
+    p = _one(mod.deep, "for s in L[ascii], is_length_safe(s)")
+    said = f"{p.note} {p.counterexample or ''}"
+    assert p.verdict == "unknown", (p.verdict, said[:400])
+    assert "RecursionError" in said and "characters" in said, said[:400]
+    assert not re.search(r"'[^']{4097,}'", said)
