@@ -40,6 +40,9 @@ ACCIDENTAL_CRASHES: tuple[type[BaseException], ...] = (
     KeyError, OverflowError)
 
 _LONG = 65536
+#: the longest literal, in characters of its repr, that mathema reads back from a witness's
+#: text to run it again
+_WITNESS_LITERAL = 4096
 
 
 def _languages(domain: dict[str, Any], target: str) -> tuple[str, list[Any]]:
@@ -179,7 +182,9 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
     Notes:
         An exception type the body raises itself is treated as a rejection and not counted. A
         crashing input is shrunk to a minimal witness that stays inside the language; a
-        RecursionError's witness is that member repeated twice where it still overflows.
+        RecursionError's witness is that member repeated twice where it still overflows. A
+        crash whose shortest member found has a literal past `_WITNESS_LITERAL` characters
+        leaves the claim unknown, naming its length, unless another member falsifies it.
     """
 
     def probe(fn: Any, facts: Any, cj: Any, domain: dict[str, Any],
@@ -209,7 +214,7 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
                 return None
             return None
 
-        state = {"i": 0}
+        state: dict[str, Any] = {"i": 0, "too_long": None}
 
         def trial(args: list[Any]) -> Any:
             if state["i"] >= len(corpus):
@@ -219,20 +224,34 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
             exc = crash_on(args, value)
             if exc is None:
                 return True
+
             def crashes(s: Any) -> bool:
                 return crash_on(args, s) is not None and _contains(languages, s)
 
             minimal = shrink(value, crashes)
             # a recursion overflow depends on the depth the call starts at: the member twice
             # over overflows from a shallower start too, as when mathema runs the witness again
-            if exc == "RecursionError" and isinstance(minimal, str) and crashes(minimal * 2):
-                minimal = minimal * 2
+            doubled = minimal * 2 if isinstance(minimal, str) else minimal
+            if exc == "RecursionError" and len(repr(doubled)) <= _WITNESS_LITERAL \
+                    and crashes(doubled):
+                minimal = doubled
+            if len(repr(minimal)) > _WITNESS_LITERAL:
+                state["too_long"] = state["too_long"] or (exc, len(minimal))
+                return None
             return (f"{target} = {_describe(minimal)} (inside L[{names}]) "
                     f"raised {exc} on {_article(what)} hazard, an unguarded crash, "
                     f"not a declared rejection")
 
-        return probe_trials(fn, facts, target, domain, rng,
-                            max(trials, len(corpus)), trial)
+        verdict, checked, said = probe_trials(fn, facts, target, domain, rng,
+                                              max(trials, len(corpus)), trial)
+        if verdict in ("holds", "skipped") and state["too_long"] is not None:
+            exc, size = state["too_long"]
+            return ("unknown", checked,
+                    f"{target} raised {exc} on a member of {size} characters inside L[{names}], "  # :draft
+                    f"the shortest found, whose literal is longer than the "
+                    f"{_WITNESS_LITERAL} characters mathema reads a witness from, so it is "
+                    f"not given as one")
+        return verdict, checked, said
 
     return probe
 
