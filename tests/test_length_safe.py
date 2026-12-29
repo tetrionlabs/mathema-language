@@ -80,3 +80,25 @@ def test_the_postfix_spelling_and_the_undeclared_language(tmp_path):
     ''')
     p = _one(mod.depth, "is_length_safe(s)")
     assert p.verdict == "falsified" and "inside L[unicode]" in p.counterexample
+
+
+def test_a_recursion_witness_is_the_whole_member_and_overflows_from_any_depth(tmp_path):
+    import ast
+    import sys
+    mod = _load(tmp_path, '''
+        def depth(s: str) -> int:
+            """The nesting depth, counted recursively."""
+            if not s:
+                return 0
+            return depth(s[1:]) + 1
+    ''')
+    (p,) = check_conjectures(mod.depth, [claim("for s in L[ascii], is_length_safe(s)")])
+    text = p.counterexample or p.note
+    start = text.index("s = ") + len("s = ")
+    end = text.index(" (", start)
+    value = ast.literal_eval(text[start:end])
+    assert isinstance(value, str) and value.isascii()
+    # one frame per character: past the recursion limit it overflows wherever the call starts
+    assert len(value) > sys.getrecursionlimit()
+    with pytest.raises(RecursionError):
+        mod.depth(value)
