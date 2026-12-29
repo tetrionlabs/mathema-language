@@ -234,7 +234,7 @@ def test_which_pythons_read_a_basic_date_followed_by_one_two_byte_character():
     odd = ("20260928\u00e9", "2026W391\u00e9", "20260928\u0080")
     if sys.version_info[:2] > (3, 14):
         pytest.skip("not recorded for this Python yet")
-    reads = sys.version_info[:2] >= (3, 11)
+    reads = (3, 11) <= sys.version_info[:3] < (3, 14, 11) or (3, 15) <= sys.version_info[:3] < (3, 15, 3)
     assert [language.contains(text) for text in odd] == [reads] * 3
     for text in odd:
         assert rx.member(doc, text, "at_least") and not rx.member(doc, text, "at_most")
