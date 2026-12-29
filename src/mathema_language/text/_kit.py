@@ -66,7 +66,7 @@ class TextLanguage(StringLanguage):
         return out
 
     def hazards(self) -> tuple[HazardValue, ...]:
-        seen: set[str] = set()
+        seen: set[object] = set()
         out: list[HazardValue] = []
         for hazard in (*super().hazards(), *TEXT_HAZARDS, *self.extra_hazards):
             if hazard.value in seen or not self.contains(hazard.value):
