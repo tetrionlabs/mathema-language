@@ -12,9 +12,9 @@ mathema_language.text.predicates._is_ipv4:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "4a7ef94ebcb1"
+    claims_fingerprint: "c6c769d23339"
     pin: "none"
-    integrity: "v2:4f391ed8a401636f"
+    integrity: "v2:3d57b0b09d7ecd5b"
   math: null
   claims:
     - name: "defined_on_any_text"
@@ -77,6 +77,7 @@ mathema_language.text.predicates._is_ipv4:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
   concepts:
     - "differentiation"
   references: {}
@@ -94,10 +95,11 @@ mathema_language.text.predicates._is_ipv4:
       claim: "instantiates: differentiation"
       basis: "deterministic concept tagging"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-24"
-    commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   dependencies:
     - name: "ipaddress"
       kind: "module"
@@ -112,7 +114,7 @@ mathema_language.text.predicates._is_ipv4:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "claims"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"

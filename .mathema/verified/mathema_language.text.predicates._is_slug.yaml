@@ -12,9 +12,9 @@ mathema_language.text.predicates._is_slug:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "98a362e970fa"
+    claims_fingerprint: "127337e935e7"
     pin: "none"
-    integrity: "v2:33e307a5c521d8ef"
+    integrity: "v2:3a7e8b8adc657540"
   math: null
   claims:
     - name: "accepts_its_members"
@@ -123,7 +123,6 @@ mathema_language.text.predicates._is_slug:
           L[slug]: "5babca7af0527a674d83e819b06afdedcba20e6431f5aad4343563d64a1fd40f"
           "L[slug, matches (re(r\"[a-z0-9]+(?:-[a-z0-9]+)*\", python))]": "5babca7af0527a674d83e819b06afdedcba20e6431f5aad4343563d64a1fd40f"
         mathema.last_supported_commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
-        mathema.previous_verdict: "proven"
         mathema.transitions:
           - from: "holds"
             to: "proven"
@@ -200,6 +199,7 @@ mathema_language.text.predicates._is_slug:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
   concepts:
     - "differentiation"
   references: {}
@@ -220,10 +220,11 @@ mathema_language.text.predicates._is_slug:
       claim: "instantiates: differentiation"
       basis: "deterministic concept tagging"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-25"
-    commit: "bb6ae1b1d1e96286b3b292d8707aac5fcb2b18c4"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   meta:
     mathema.concept_sources:
       mechanism:
@@ -234,7 +235,7 @@ mathema_language.text.predicates._is_slug:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "language-definition"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"

@@ -12,9 +12,9 @@ mathema_language.text.predicates._is_base64:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "4a7ef94ebcb1"
+    claims_fingerprint: "c6c769d23339"
     pin: "none"
-    integrity: "v2:fef888df137b5281"
+    integrity: "v2:f52b77fe16e4fe34"
   math: null
   claims:
     - name: "defined_on_any_text"
@@ -77,6 +77,7 @@ mathema_language.text.predicates._is_base64:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
   concepts:
     - "differentiation"
   references: {}
@@ -94,10 +95,11 @@ mathema_language.text.predicates._is_base64:
       claim: "instantiates: differentiation"
       basis: "deterministic concept tagging"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-24"
-    commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   dependencies:
     - name: "base64"
       kind: "module"
@@ -110,8 +112,8 @@ mathema_language.text.predicates._is_base64:
       reaches:
         - key: "lib:python"
           kind: "interpreter"
-          form: "lib:python==3.13"
-      chain: "code:1fd7552b4817|library:e3b0c44298fc|interpreter:f6fcd9aedb77"
+          form: "lib:python==3.12"
+      chain: "code:1fd7552b4817|library:e3b0c44298fc|interpreter:287c26325cfc"
     - name: "base64.b64encode"
       kind: "function"
       key: "base64.b64encode"
@@ -132,7 +134,7 @@ mathema_language.text.predicates._is_base64:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "claims"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"

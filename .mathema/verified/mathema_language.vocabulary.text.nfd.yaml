@@ -12,9 +12,9 @@ mathema_language.vocabulary.text.nfd:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "1786ed11ea8c"
+    claims_fingerprint: "b0f31a60a460"
     pin: "none"
-    integrity: "v2:0fa29800b7695808"
+    integrity: "v2:b3207eae9e63a81b"
   math: null
   claims:
     - name: "dependencies_current"
@@ -26,6 +26,7 @@ mathema_language.vocabulary.text.nfd:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
     - name: "settles"
       statement: "for text in L[unicode], f(f(text)) = f(text)"
       verdict: "holds"
@@ -103,10 +104,11 @@ mathema_language.vocabulary.text.nfd:
       claim: ""
       basis: "no function dependencies, vacuously current"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-24"
-    commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   dependencies:
     - name: "unicodedata"
       kind: "module"
@@ -116,7 +118,7 @@ mathema_language.vocabulary.text.nfd:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "claims"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"
