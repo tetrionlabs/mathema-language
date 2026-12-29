@@ -90,10 +90,12 @@ _DATE = (f"{_YEAR}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])"
 ISO_DATE_AT_MOST = _DATE
 _DATE_SHAPE = "[0-9]{4}-?(?:[0-9]{2}-?[0-9]{2}|W[0-9]{2}(?:-?[0-9])?)"
 #: four digits, then a month and day or a week and optional weekday, hyphens optional; or
-#: such a date cut short and followed by one character outside ASCII, which
-#: `date.fromisoformat` reads on Python 3.11 and later where the text is ten bytes of UTF-8
-#: (`20260928\u00e9` is 28 September 2026)
-ISO_DATE_AT_LEAST = f"(?:{_DATE_SHAPE}|[0-9]{{4}}[0-9W-]{{3,5}}[^\\x00-\\x7f])"
+#: such a date cut short and followed by one character outside ASCII, or a basic date
+#: followed by two ASCII characters, which `date.fromisoformat` reads on Python 3.11 to
+#: 3.14.10 where the text is ten bytes of UTF-8, ignoring what follows the basic date
+#: (`20260928\u00e9` and `2026092812` are 28 September 2026)
+ISO_DATE_AT_LEAST = (f"(?:{_DATE_SHAPE}|[0-9]{{4}}[0-9W-]{{3,5}}[^\\x00-\\x7f]"
+                     f"|[0-9]{{4}}(?:[0-9]{{4}}|W[0-9]{{3}})[\\x00-\\x7f]{{2}})")
 _CLOCK = "(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{6})?"
 _OFFSET = "[+-](?:[01][0-9]|2[0-3]):[0-5][0-9]"
 ISO_DATETIME_AT_MOST = f"{_DATE}(?:[T ]{_CLOCK}(?:{_OFFSET})?)?"
