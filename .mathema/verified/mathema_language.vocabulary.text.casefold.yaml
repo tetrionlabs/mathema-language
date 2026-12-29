@@ -12,9 +12,9 @@ mathema_language.vocabulary.text.casefold:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "7197440c403f"
+    claims_fingerprint: "27336a5dbfde"
     pin: "none"
-    integrity: "v2:3f959096def55aa4"
+    integrity: "v2:47416db7df4c30eb"
   math: null
   claims:
     - name: "dependencies_current"
@@ -26,6 +26,7 @@ mathema_language.vocabulary.text.casefold:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
     - name: "encodes_any_text"
       statement: "for text in L[unicode], is_encoding_safe(text)"
       verdict: "holds"
@@ -157,16 +158,17 @@ mathema_language.vocabulary.text.casefold:
       claim: ""
       basis: "no function dependencies, vacuously current"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-24"
-    commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   meta:
     mathema.effects:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "claims"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"

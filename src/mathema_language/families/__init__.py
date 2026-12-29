@@ -40,6 +40,9 @@ ACCIDENTAL_CRASHES: tuple[type[BaseException], ...] = (
     KeyError, OverflowError)
 
 _LONG = 65536
+#: the longest literal, in characters of its repr, that mathema reads back from a witness's
+#: text to run it again
+_WITNESS_LITERAL = 4096
 
 
 def _languages(domain: dict[str, Any], target: str) -> tuple[str, list[Any]]:
@@ -150,14 +153,15 @@ def _string_params(fn: Any, facts: Any) -> set[str]:
 
 def _describe(value: str) -> str:
     """Intent:
-        Renders a member for a witness message: its repr, plus the Unicode name and category
-        for a single character, or a truncated repr and length for a string over 40 characters.
+        Renders a member for a witness message: its whole repr, a literal mathema reads back
+        to run the witness, plus the Unicode name and category for a single character, or the
+        length for a string over 40 characters.
     """
     if len(value) == 1:
         name = unicodedata.name(value, "unnamed")
         return f"{value!r} ({name}, category {unicodedata.category(value)})"
     if len(value) > 40:
-        return f"{value[:20]!r}... ({len(value)} characters)"
+        return f"{value!r} ({len(value)} characters)"
     return repr(value)
 
 
@@ -177,7 +181,10 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
 
     Notes:
         An exception type the body raises itself is treated as a rejection and not counted. A
-        crashing input is shrunk to a minimal witness that stays inside the language.
+        crashing input is shrunk to a minimal witness that stays inside the language; a
+        RecursionError's witness is that member repeated twice where it still overflows. A
+        crash whose shortest member found has a literal past `_WITNESS_LITERAL` characters
+        leaves the claim unknown, naming its length, unless another member falsifies it.
     """
 
     def probe(fn: Any, facts: Any, cj: Any, domain: dict[str, Any],
@@ -207,7 +214,7 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
                 return None
             return None
 
-        state = {"i": 0}
+        state: dict[str, Any] = {"i": 0, "too_long": None}
 
         def trial(args: list[Any]) -> Any:
             if state["i"] >= len(corpus):
@@ -217,14 +224,34 @@ def _probe_over(kinds: tuple[str, ...], extra: Callable[..., list[str]],
             exc = crash_on(args, value)
             if exc is None:
                 return True
-            minimal = shrink(value, lambda s: crash_on(args, s) is not None
-                             and _contains(languages, s))
+
+            def crashes(s: Any) -> bool:
+                return crash_on(args, s) is not None and _contains(languages, s)
+
+            minimal = shrink(value, crashes)
+            # a recursion overflow depends on the depth the call starts at: the member twice
+            # over overflows from a shallower start too, as when mathema runs the witness again
+            doubled = minimal * 2 if isinstance(minimal, str) else minimal
+            if exc == "RecursionError" and len(repr(doubled)) <= _WITNESS_LITERAL \
+                    and crashes(doubled):
+                minimal = doubled
+            if len(repr(minimal)) > _WITNESS_LITERAL:
+                state["too_long"] = state["too_long"] or (exc, len(minimal))
+                return None
             return (f"{target} = {_describe(minimal)} (inside L[{names}]) "
                     f"raised {exc} on {_article(what)} hazard, an unguarded crash, "
                     f"not a declared rejection")
 
-        return probe_trials(fn, facts, target, domain, rng,
-                            max(trials, len(corpus)), trial)
+        verdict, checked, said = probe_trials(fn, facts, target, domain, rng,
+                                              max(trials, len(corpus)), trial)
+        if verdict in ("holds", "skipped") and state["too_long"] is not None:
+            exc, size = state["too_long"]
+            return ("unknown", checked,
+                    f"{target} raised {exc} on a member of {size} characters inside L[{names}], "  # :draft
+                    f"the shortest found, whose literal is longer than the "
+                    f"{_WITNESS_LITERAL} characters mathema reads a witness from, so it is "
+                    f"not given as one")
+        return verdict, checked, said
 
     return probe
 

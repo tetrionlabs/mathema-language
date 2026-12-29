@@ -464,7 +464,7 @@ def short_title(title: Annotated[str, MaxLen(60)]) -> str:
 
 def years_until_eighteen(form: object) -> int:
     """How many years until the user turns 18."""
-    return max(0, 18 - form.age)  # type: ignore[attr-defined, no-any-return]
+    return max(0, 18 - form.age)  # type: ignore[attr-defined]
 
 
 def order_total(order: object) -> object:

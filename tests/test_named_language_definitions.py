@@ -234,7 +234,7 @@ def test_which_pythons_read_a_basic_date_followed_by_one_two_byte_character():
     odd = ("20260928\u00e9", "2026W391\u00e9", "20260928\u0080")
     if sys.version_info[:2] > (3, 14):
         pytest.skip("not recorded for this Python yet")
-    reads = sys.version_info[:2] >= (3, 11)
+    reads = (3, 11) <= sys.version_info[:3] < (3, 14, 11) or (3, 15) <= sys.version_info[:3] < (3, 15, 3)
     assert [language.contains(text) for text in odd] == [reads] * 3
     for text in odd:
         assert rx.member(doc, text, "at_least") and not rx.member(doc, text, "at_most")
@@ -254,3 +254,11 @@ def test_the_identifier_table_is_this_python_s_own_reading():
         stated = {c for lo, hi in sets[name]["by_version"][here] for c in range(lo, hi + 1)}
         assert stated == expected, name
     assert sets["versions"] == rx.versions_data()["versions"]
+
+
+def test_the_date_bound_holds_a_basic_date_followed_by_two_ascii_characters():
+    language, doc = LANGUAGES["iso_date"], LANGUAGES["iso_date"].to_json()["term"]
+    for text in ("2020010112", "2020W011xx", "20260928\x00\x7f", "2026W391-1"):
+        if language.contains(text):
+            assert rx.member(doc, text, "at_least"), text
+        assert not rx.member(doc, text, "at_most"), text

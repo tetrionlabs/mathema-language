@@ -12,9 +12,9 @@ mathema_language.vocabulary.text.strip:
     tier: 2
     source_available: true
     pure: true
-    claims_fingerprint: "e4c4eaa9e0f7"
+    claims_fingerprint: "aaa3da058e23"
     pin: "none"
-    integrity: "v2:6ffd3655546d50fa"
+    integrity: "v2:327fe6652a1216c9"
   math: null
   claims:
     - name: "bounded_on_long_text"
@@ -77,6 +77,7 @@ mathema_language.vocabulary.text.strip:
         surface: "builtin"
       meta:
         mathema.surface: "builtin"
+        mathema.chain_state: "current"
     - name: "never_lengthens"
       statement: "for text in L[unicode], len(f(text)) <= len(text)"
       verdict: "holds"
@@ -224,16 +225,17 @@ mathema_language.vocabulary.text.strip:
       claim: ""
       basis: "no function dependencies, vacuously current"
   lineage:
-    generated_by: "mathema 0.6.6.2"
+    generated_by: "mathema 0.6.6.7"
     CDD_spec_version: "0.3.0"
-    date: "2026-11-24"
-    commit: "0efe919d2351598d7b9a0419597f25dbe2108ec7"
+    date: "2026-12-29"
+    named_values: "kept"
+    commit: "7e9f7d1ba372b239976de4dc53dd64c25be67387"
   meta:
     mathema.effects:
       line: "no side effects"
       sites: []
       writes: []
+    mathema.reads_receiver_calls: true
     mathema.premise_state: {}
-    mathema.invalidated_by:
-      - "claims"
+    mathema.invalidated_by: []
     mathema.intent_provenance: "declared"

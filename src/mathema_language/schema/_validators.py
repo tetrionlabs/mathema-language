@@ -509,8 +509,11 @@ def python_input_unread(older: Any, newer: Any) -> str | None:
     shapes = {id(n): _neutral(n.schema.fields) for n in newer}
     reads = {id(n): _readings(n.ecosystem.model, n.schema.fields)
              for n in newer if n.ecosystem.name == "pydantic"}
+
+    def at(path: tuple[str, ...]) -> str:
+        return ".".join(path)
+
     for o in older:
-        at = lambda path: ".".join(path)  # noqa: E731
         if o.ecosystem.name == "pydantic":
             for path, read in _readings(o.ecosystem.model, o.schema.fields).items():
                 base, _, strict, model = read

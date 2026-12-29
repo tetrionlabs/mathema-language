@@ -173,9 +173,9 @@ def _hang_prone(*specs: Any) -> bool:
             pattern = _text_language(spec).pattern
             patterns.append(pattern if isinstance(pattern, str) else pattern.pattern)
             continue
-        pattern = getattr(spec, "pattern", None)
-        if isinstance(pattern, (str, re.Pattern)):
-            patterns.append(pattern if isinstance(pattern, str) else pattern.pattern)
+        found = getattr(spec, "pattern", None)
+        if isinstance(found, (str, re.Pattern)):
+            patterns.append(found if isinstance(found, str) else found.pattern)
             continue
         try:
             language = spec if hasattr(spec, "ecosystem") or getattr(spec, "branches", None) \
@@ -1953,8 +1953,9 @@ def _schema_inclusion(older: Any, newer: Any, *, timeout_ms: int = 5000) -> _Inc
         if python_input:
             declined.append(python_input)
 
-    def result(*args: Any, **kwargs: Any) -> _InclusionResult:
-        return _InclusionResult(*args, premise=premise, **kwargs)
+    def result(verdict: str, reason: str = "", witness: Any = None,
+               float_line: list[str] | None = None) -> _InclusionResult:
+        return _InclusionResult(verdict, reason, witness, float_line or [], premise=premise)
 
     enc = MembershipEncoding(z3)
     enc.decimal_scale = _decimal_scale(older, newer)
